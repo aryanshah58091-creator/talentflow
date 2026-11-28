@@ -187,5 +187,50 @@ test('demoStore fulfills full recruiter and candidate workflows offline', async 
   assert.ok(analytics.total_jobs >= 4);
   assert.ok(analytics.total_applications >= 8);
 
+  // 5. Interviews Hub
+  const interviews = await api('/applications/interviews/');
+  assert.ok(Array.isArray(interviews));
+  assert.ok(interviews.length >= 3);
+  assert.ok(interviews[0].round);
+  assert.ok(interviews[0].meeting_link);
+
+  // 6. Schedule New Interview
+  const scheduled = await api('/applications/interviews/', {
+    method: 'POST',
+    body: JSON.stringify({
+      application: 101,
+      round: 'System Architecture & Design',
+      interview_time: new Date().toISOString(),
+      mode: 'Online Video (Google Meet)',
+      meeting_link: 'https://meet.google.com/test-room'
+    })
+  });
+  assert.equal(scheduled.round, 'System Architecture & Design');
+
+  // 7. Submit Scorecard Feedback
+  const feedbackRes = await api(`/applications/interviews/${scheduled.id}/feedback/`, {
+    method: 'POST',
+    body: JSON.stringify({
+      rating: 5,
+      comments: 'Excellent system design thinking.'
+    })
+  });
+  assert.ok(feedbackRes.entry || feedbackRes.message);
+
+  // 8. Generate AI Questions
+  const aiQuestionsRes = await api(`/applications/interviews/${scheduled.id}/generate-questions/`, {
+    method: 'POST'
+  });
+  const qList = aiQuestionsRes.ai_interview_questions || aiQuestionsRes.questions;
+  assert.ok(Array.isArray(qList));
+  assert.ok(qList.length >= 3);
+
   disableDemoMode();
 });
+
+test('interviews page and modals have zero TDZ or self-referential initialization errors', () => {
+  const interviewsSource = fs.readFileSync(path.resolve(__dirname, '../../pages/Interviews.jsx'), 'utf8');
+  assert.ok(!/const\s+isRecruiter\s*=\s*isRecruiter/.test(interviewsSource), 'Interviews.jsx must not have self-referential isRecruiter');
+  assert.ok(interviewsSource.includes("user?.role === 'recruiter'"), 'Interviews.jsx must properly check user?.role');
+});
+

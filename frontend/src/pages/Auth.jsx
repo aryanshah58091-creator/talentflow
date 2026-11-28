@@ -149,21 +149,21 @@ export default function Auth({ onLogin, initialError = '' }) {
           Modern AI-assisted recruitment platform
         </p>
 
-        <div style={{display:'flex',background:'#f1f5f9',padding:'4px',borderRadius:'12px',marginBottom:'20px'}}>
+        <div style={{ display: 'flex', background: '#f1f5f9', padding: '4px', borderRadius: '12px', marginBottom: '20px' }}>
           <button
             type="button"
             style={{
-              flex:1,
-              border:0,
-              padding:'8px',
-              borderRadius:'9px',
-              fontSize:'13px',
-              fontWeight:600,
-              cursor:'pointer',
-              background:mode==='login'?'#fff':'transparent',
-              color:mode==='login'?'#0f172a':'#64748b',
-              boxShadow:mode==='login'?'0 2px 6px rgba(0,0,0,0.06)':'none',
-              transition:'all 0.2s'
+              flex: 1,
+              border: 0,
+              padding: '8px',
+              borderRadius: '9px',
+              fontSize: '13px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              background: mode === 'login' ? '#fff' : 'transparent',
+              color: mode === 'login' ? '#0f172a' : '#64748b',
+              boxShadow: mode === 'login' ? '0 2px 6px rgba(0,0,0,0.06)' : 'none',
+              transition: 'all 0.2s'
             }}
             onClick={() => { setMode('login'); setErr(''); }}
           >
@@ -172,17 +172,17 @@ export default function Auth({ onLogin, initialError = '' }) {
           <button
             type="button"
             style={{
-              flex:1,
-              border:0,
-              padding:'8px',
-              borderRadius:'9px',
-              fontSize:'13px',
-              fontWeight:600,
-              cursor:'pointer',
-              background:mode==='register'?'#fff':'transparent',
-              color:mode==='register'?'#0f172a':'#64748b',
-              boxShadow:mode==='register'?'0 2px 6px rgba(0,0,0,0.06)':'none',
-              transition:'all 0.2s'
+              flex: 1,
+              border: 0,
+              padding: '8px',
+              borderRadius: '9px',
+              fontSize: '13px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              background: mode === 'register' ? '#fff' : 'transparent',
+              color: mode === 'register' ? '#0f172a' : '#64748b',
+              boxShadow: mode === 'register' ? '0 2px 6px rgba(0,0,0,0.06)' : 'none',
+              transition: 'all 0.2s'
             }}
             onClick={() => { setMode('register'); setErr(''); }}
           >
@@ -216,14 +216,14 @@ export default function Auth({ onLogin, initialError = '' }) {
         )}
 
         <form onSubmit={submit}>
-          {mode==='register'&&(
+          {mode === 'register' && (
             <>
               <div className="formRow">
                 <input
                   placeholder="First name"
                   value={form.first_name}
-                  onChange={e=>
-                    setForm({...form,first_name:e.target.value})
+                  onChange={e =>
+                    setForm({ ...form, first_name: e.target.value })
                   }
                   required
                 />
@@ -231,20 +231,20 @@ export default function Auth({ onLogin, initialError = '' }) {
                 <input
                   placeholder="Last name"
                   value={form.last_name}
-                  onChange={e=>
-                    setForm({...form,last_name:e.target.value})
+                  onChange={e =>
+                    setForm({ ...form, last_name: e.target.value })
                   }
                   required
                 />
               </div>
 
-              <div style={{display:'flex',alignItems:'center',gap:'8px'}}>
-                <label htmlFor="auth-role" style={{fontSize:'12.5px',fontWeight:600,color:'#475569',whiteSpace:'nowrap'}}>Account Role:</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <label htmlFor="auth-role" style={{ fontSize: '12.5px', fontWeight: 600, color: '#475569', whiteSpace: 'nowrap' }}>Account Role:</label>
                 <select
                   id="auth-role"
                   value={form.role}
-                  onChange={e=>
-                    setForm({...form,role:e.target.value})
+                  onChange={e =>
+                    setForm({ ...form, role: e.target.value })
                   }
                 >
                   <option value="candidate">Candidate (Job Seeker)</option>
@@ -257,19 +257,19 @@ export default function Auth({ onLogin, initialError = '' }) {
           <input
             placeholder="Username"
             value={form.username}
-            onChange={e=>
-              setForm({...form,username:e.target.value})
+            onChange={e =>
+              setForm({ ...form, username: e.target.value })
             }
             required
           />
 
-          {mode==='register'&&(
+          {mode === 'register' && (
             <input
               type="email"
               placeholder="Email address"
               value={form.email}
-              onChange={e=>
-                setForm({...form,email:e.target.value})
+              onChange={e =>
+                setForm({ ...form, email: e.target.value })
               }
               required
             />
@@ -277,18 +277,18 @@ export default function Auth({ onLogin, initialError = '' }) {
 
           <input
             type="password"
-            placeholder={mode==='register'?'Password (min 8 characters)':'Password'}
-            minLength={mode==='register'?8:undefined}
+            placeholder={mode === 'register' ? 'Password (min 8 characters)' : 'Password'}
+            minLength={mode === 'register' ? 8 : undefined}
             value={form.password}
-            onChange={e=>
-              setForm({...form,password:e.target.value})
+            onChange={e =>
+              setForm({ ...form, password: e.target.value })
             }
             required
           />
 
           <button className="primary wide" disabled={loading}>
-            {loading?'Authenticating...':(mode==='login'?'Sign In to TalentFlow':'Create Account')}
-            <ArrowUpRight size={15}/>
+            {loading ? 'Authenticating...' : (mode === 'login' ? 'Sign In to TalentFlow' : 'Create Account')}
+            <ArrowUpRight size={15} />
           </button>
         </form>
 

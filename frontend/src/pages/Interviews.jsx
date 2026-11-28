@@ -20,7 +20,7 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
   const [copiedId, setCopiedId] = useState(null);
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
-  const isRecruiter = isRecruiter || user?.role === 'admin' || !!user?.is_staff;
+  const isRecruiter = user?.role === 'recruiter' || user?.role === 'admin' || !!user?.is_staff;
 
   useEffect(() => {
     if (initialScheduleApp) {

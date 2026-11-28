@@ -16,7 +16,10 @@ export default function AIQuestionsModal({ interview, onClose, onQuestionsUpdate
       const data = await api(`/applications/interviews/${interview.id}/generate-questions/`, {
         method: 'POST'
       });
-      const generated = data.ai_interview_questions || [];
+      const raw = data.ai_interview_questions || data.questions || [];
+      const generated = Array.isArray(raw)
+        ? raw.map((q, idx) => (typeof q === 'string' ? { question: q, target_area: `Competency Round ${idx + 1}`, eval_criteria: 'Evaluates practical engineering capabilities.' } : q))
+        : [];
       if (generated.length > 0) {
         setQuestions(generated);
         if (onQuestionsUpdated) {

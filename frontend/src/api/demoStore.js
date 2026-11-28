@@ -767,14 +767,31 @@ class DemoStore {
     // Generate AI Questions for interview
     const aiQuestionsMatch = cleanPath.match(/^\/applications\/interviews\/(\d+)\/generate-questions$/);
     if (aiQuestionsMatch && method === 'POST') {
+      const generatedList = [
+        {
+          target_area: 'System Scaling & Architecture',
+          question: 'Can you describe how you structure database transactions, caching, and connection pooling in high-throughput Django or REST systems?',
+          eval_criteria: 'Evaluates production architecture instincts, Redis cache layers, and DB indexing knowledge.'
+        },
+        {
+          target_area: 'Core Engineering & Problem Solving',
+          question: 'Walk me through a difficult race condition or memory leak you diagnosed in production. What tools did you use?',
+          eval_criteria: 'Tests practical debugging, log tracing, and profiling methodology.'
+        },
+        {
+          target_area: 'API Design & Security',
+          question: 'How do you design and enforce granular role-based authentication and rate limiting for multi-tenant APIs?',
+          eval_criteria: 'Looks for token authentication, middleware security checks, and defense-in-depth principles.'
+        },
+        {
+          target_area: 'Testing & Reliability',
+          question: 'What automated testing strategies do you employ to guarantee 99.9% reliability for mission-critical endpoints?',
+          eval_criteria: 'Evaluates unit test coverage, mock strategies, integration tests, and CI/CD pipelines.'
+        }
+      ];
       return {
-        questions: [
-          'Can you explain how you design and structure database migrations in a production environment?',
-          'Walk me through a performance bottleneck you diagnosed using indexing and query profiling.',
-          'How do you approach authentication and authorization boundaries in modern REST APIs?',
-          'Describe a situation where you had to refactor complex business logic without causing regressions.',
-          'What automated testing strategies do you employ to guarantee 99.9% reliability for critical endpoints?'
-        ]
+        ai_interview_questions: generatedList,
+        questions: generatedList
       };
     }
 
