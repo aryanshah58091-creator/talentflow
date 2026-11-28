@@ -72,6 +72,9 @@ class ApplicationSerializer(serializers.ModelSerializer):
             }
         return None
 
+    def validate_resume_text(self, value):
+        return (value or '').replace('\x00', '')
+
     def validate(self, attrs):
         request = self.context.get('request')
         job = attrs.get('job')

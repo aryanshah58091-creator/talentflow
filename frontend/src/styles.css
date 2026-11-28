@@ -1792,7 +1792,7 @@ textarea {
     gap: 12px;
   }
   .pipeline {
-    grid-template-columns: repeat(6, 260px);
+    display: flex;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     padding-bottom: 14px;
@@ -2818,6 +2818,107 @@ textarea {
   to { transform: rotate(360deg); }
 }
 
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tfPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
+}
+
+@keyframes tfSlideDown {
+  from { opacity: 0; transform: translate(-50%, -10px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
 .spin {
   animation: spin 1s linear infinite;
+}
+
+.spinner {
+  width: 34px;
+  height: 34px;
+  border: 3px solid #e2e8f0;
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--text-body);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: #f8fafc;
+}
+
+/* =========================================================
+   PORTFOLIO DEMO SHOWCASE BANNER
+   ========================================================= */
+
+.demoShowcaseBanner {
+  background: linear-gradient(90deg, #1e1b4b 0%, #312e81 100%);
+  color: #c7d2fe;
+  padding: 8px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  border-bottom: 1px solid rgba(129, 140, 248, 0.25);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+  position: relative;
+  z-index: 30;
+}
+
+.demoShowcaseLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.demoPulseDot {
+  width: 8px;
+  height: 8px;
+  background-color: #34d399;
+  border-radius: 50%;
+  box-shadow: 0 0 8px #34d399;
+  animation: tfPulse 2s infinite;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.demoResetBtn {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.demoResetBtn:hover {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
 }

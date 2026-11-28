@@ -6,6 +6,7 @@ export default function RecruiterAssessmentModal({ application, onClose, onStatu
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [advancing, setAdvancing] = useState(false);
+  const [errMsg, setErrMsg] = useState('');
 
   useEffect(() => {
     loadData();
@@ -13,11 +14,12 @@ export default function RecruiterAssessmentModal({ application, onClose, onStatu
 
   const loadData = async () => {
     try {
+      setErrMsg('');
       setLoading(true);
       const res = await api(`/applications/${application.id}/assessment/`);
       setData(res);
     } catch (e) {
-      alert(e.message || 'Failed to load assessment report.');
+      setErrMsg(e.message || 'Failed to load assessment report.');
     } finally {
       setLoading(false);
     }
@@ -46,6 +48,11 @@ export default function RecruiterAssessmentModal({ application, onClose, onStatu
         </div>
 
         <div className="modalBody">
+          {errMsg && (
+            <div className="alert alertError" style={{marginBottom:'12px'}}>
+              <span>{errMsg}</span>
+            </div>
+          )}
           {loading ? (
             <div style={{padding:'40px 0',textAlign:'center'}}>
               <span className="sparkleIcon">✦</span> Loading Evaluation Report...

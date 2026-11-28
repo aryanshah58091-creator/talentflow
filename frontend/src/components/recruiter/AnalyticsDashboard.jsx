@@ -40,26 +40,31 @@ export default function AnalyticsDashboard({ onNavigate }) {
     return (
       <div style={{ padding: '30px', textAlign: 'center', color: '#ef4444' }}>
         <p>{error || 'Unable to display analytics.'}</p>
-        <button className="btn" onClick={loadMetrics} style={{ marginTop: '12px' }}>
+        <button type="button" className="ghost" onClick={loadMetrics} style={{ marginTop: '12px' }}>
           Retry
         </button>
       </div>
     );
   }
 
-  const { overview, funnel, conversion_rates, ats_distribution, assessment_metrics, top_skills } = data;
+  const overview = data.overview || {};
+  const funnel = data.funnel || {};
+  const conversion_rates = data.conversion_rates || {};
+  const ats_distribution = data.ats_distribution || {};
+  const assessment_metrics = data.assessment_metrics || {};
+  const top_skills = Array.isArray(data.top_skills) ? data.top_skills : [];
 
   const funnelStages = [
-    { key: 'applied', label: 'Applied', count: funnel.applied, color: '#3b82f6' },
-    { key: 'screening', label: 'Screening', count: funnel.screening, color: '#8b5cf6' },
-    { key: 'shortlisted', label: 'Shortlisted', count: funnel.shortlisted, color: '#06b6d4' },
-    { key: 'interview', label: 'Interview', count: funnel.interview, color: '#f59e0b' },
-    { key: 'offer', label: 'Offer', count: funnel.offer, color: '#10b981' },
-    { key: 'hired', label: 'Hired', count: funnel.hired, color: '#16a34a' }
+    { key: 'applied', label: 'Applied', count: funnel.applied || 0, color: '#3b82f6' },
+    { key: 'screening', label: 'Screening', count: funnel.screening || 0, color: '#8b5cf6' },
+    { key: 'shortlisted', label: 'Shortlisted', count: funnel.shortlisted || 0, color: '#06b6d4' },
+    { key: 'interview', label: 'Interview', count: funnel.interview || 0, color: '#f59e0b' },
+    { key: 'offer', label: 'Offer', count: funnel.offer || 0, color: '#10b981' },
+    { key: 'hired', label: 'Hired', count: funnel.hired || 0, color: '#16a34a' }
   ];
 
   return (
-    <div style={{ padding: '8px 0', animation: 'fadeIn 0.3s ease' }}>
+    <div style={{ padding: '8px 0', animation: 'tfFadeIn 0.3s ease' }}>
       {/* Top Banner */}
       <div style={{
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -75,7 +80,7 @@ export default function AnalyticsDashboard({ onNavigate }) {
           </p>
         </div>
 
-        <button className="btn" onClick={loadMetrics} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <button type="button" className="ghost" onClick={loadMetrics} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
           <RefreshCw size={14} /> Refresh Data
         </button>
       </div>
@@ -90,7 +95,7 @@ export default function AnalyticsDashboard({ onNavigate }) {
             <span className="statBadge">Total Pool</span>
           </div>
           <small>Total Applications</small>
-          <strong>{overview.total_applications}</strong>
+          <strong>{overview.total_applications ?? 0}</strong>
         </div>
 
         <div className="stat">
@@ -101,7 +106,7 @@ export default function AnalyticsDashboard({ onNavigate }) {
             <span className="statBadge">Velocity</span>
           </div>
           <small>Avg. Time-to-Hire</small>
-          <strong>{overview.avg_time_to_hire_days} <span style={{ fontSize: '14px', fontWeight: 500 }}>days</span></strong>
+          <strong>{overview.avg_time_to_hire_days ?? 0} <span style={{ fontSize: '14px', fontWeight: 500 }}>days</span></strong>
         </div>
 
         <div className="stat">
@@ -112,7 +117,7 @@ export default function AnalyticsDashboard({ onNavigate }) {
             <span className="statBadge">ATS Match</span>
           </div>
           <small>Mean ATS Score</small>
-          <strong>{ats_distribution.average_score}%</strong>
+          <strong>{ats_distribution.average_score ?? 0}%</strong>
         </div>
 
         <div className="stat">
@@ -123,12 +128,12 @@ export default function AnalyticsDashboard({ onNavigate }) {
             <span className="statBadge">Test Pass</span>
           </div>
           <small>Assessment Pass Rate</small>
-          <strong>{assessment_metrics.pass_rate}%</strong>
+          <strong>{assessment_metrics.pass_rate ?? 0}%</strong>
         </div>
       </div>
 
       {/* Main 2-Column Section */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '20px', marginBottom: '24px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '20px', marginBottom: '24px' }}>
         {/* Recruitment Pipeline Funnel Card */}
         <div style={{
           background: 'var(--card-bg, #ffffff)', border: '1px solid var(--border-color, #e2e8f0)',
@@ -140,8 +145,8 @@ export default function AnalyticsDashboard({ onNavigate }) {
           </h3>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {funnelStages.map((stage, idx) => {
-              const maxCount = Math.max(overview.total_applications, 1);
+            {funnelStages.map((stage) => {
+              const maxCount = Math.max(overview.total_applications || 0, 1);
               const pct = Math.round((stage.count / maxCount) * 100);
               return (
                 <div key={stage.key}>

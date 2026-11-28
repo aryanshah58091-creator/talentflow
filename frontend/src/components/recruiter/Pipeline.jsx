@@ -3,7 +3,9 @@ import { LayoutDashboard, BriefcaseBusiness, Users, KanbanSquare, CalendarDays, 
 import { api, uploadResumeFile } from '../../api';
 import Empty from '../common/Empty';
 
-export default function Pipeline({apps,jobs=[],updatingAppId,onStatusChange,onRunAIScreen,evaluatingAI,onOpenRecruiterAssessment,onScheduleInterview}){
+const getAppJobId = (a) => (typeof a.job === 'object' ? a.job?.id : a.job);
+
+export default function Pipeline({apps=[],jobs=[],updatingAppId,onStatusChange,onRunAIScreen,evaluatingAI,onOpenRecruiterAssessment,onScheduleInterview}){
   const [selectedJob, setSelectedJobState] = useState(() => {
     return localStorage.getItem('tf_pipeline_job') || 'all';
   });
@@ -46,9 +48,14 @@ export default function Pipeline({apps,jobs=[],updatingAppId,onStatusChange,onRu
 
   const handleStageMove = (appId, newStage) => {
     if (!appId || !newStage) return;
-    onStatusChange(appId, newStage.toLowerCase());
+    const normalizedTarget = newStage.toLowerCase();
+    const currentApp = apps.find(a => Number(a.id) === Number(appId));
+    if (currentApp && (currentApp.status || 'applied').toLowerCase() === normalizedTarget) {
+      return;
+    }
+    onStatusChange(appId, normalizedTarget);
     setTimeout(() => {
-      scrollToStage(newStage.toLowerCase());
+      scrollToStage(normalizedTarget);
     }, 150);
   };
 
@@ -58,7 +65,7 @@ export default function Pipeline({apps,jobs=[],updatingAppId,onStatusChange,onRu
 
   const filteredApps = effectiveJob === 'all' 
     ? apps 
-    : apps.filter(a => String(a.job) === String(effectiveJob) || a.job_title === effectiveJob);
+    : apps.filter(a => String(getAppJobId(a)) === String(effectiveJob) || a.job_title === effectiveJob);
 
   return (
     <div>
@@ -83,7 +90,7 @@ export default function Pipeline({apps,jobs=[],updatingAppId,onStatusChange,onRu
               <option value="all">All Jobs ({apps.length} Total Candidates)</option>
               {jobs.map(j=>(
                 <option key={j.id} value={j.id}>
-                  {j.title} ({apps.filter(a => String(a.job) === String(j.id)).length})
+                  {j.title} ({apps.filter(a => String(getAppJobId(a)) === String(j.id)).length})
                 </option>
               ))}
             </select>
@@ -189,7 +196,7 @@ export default function Pipeline({apps,jobs=[],updatingAppId,onStatusChange,onRu
                   >
                     <div style={{display:'flex',alignItems:'center',gap:'10px'}}>
                       <div className="avatar small">
-                        {(a.candidate_name||'C')[0]}
+                        {(a.candidate_name?.trim()||'C')[0].toUpperCase()}
                       </div>
                       <div style={{flex:1,minWidth:0}}>
                         <b>{a.candidate_name||'Candidate'}</b>
@@ -203,7 +210,7 @@ export default function Pipeline({apps,jobs=[],updatingAppId,onStatusChange,onRu
                       <span className="matchScoreBadge">
                         <Sparkles size={11}/> {a.match_score ? `${a.match_score}% Match` : 'Unscreened'}
                       </span>
-                      {a.applied_at&&(
+                      {a.applied_at && !isNaN(new Date(a.applied_at).getTime()) && (
                         <span style={{fontSize:'11px',color:'#64748b'}}>
                           {new Date(a.applied_at).toLocaleDateString()}
                         </span>

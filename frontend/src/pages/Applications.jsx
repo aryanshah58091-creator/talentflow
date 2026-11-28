@@ -4,7 +4,15 @@ import { api, uploadResumeFile } from '../api';
 import Stat from '../components/common/Stat';
 import Empty from '../components/common/Empty';
 
-export default function Applications({user,apps,jobs=[],initialJobFilter='all',onRunAIScreen,evaluatingAI,onTakeAssessment,onOpenRecruiterAssessment,onStatusChange,reload}){
+const formatAppliedDate = (dateStr) => {
+  if (!dateStr) return 'Recently';
+  const d = new Date(dateStr);
+  return isNaN(d.getTime()) ? 'Recently' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+};
+
+const getAppJobId = (a) => (typeof a.job === 'object' ? a.job?.id : a.job);
+
+export default function Applications({user,apps=[],jobs=[],initialJobFilter='all',onRunAIScreen,evaluatingAI,onTakeAssessment,onOpenRecruiterAssessment,onStatusChange,reload}){
   const [filterJobId, setFilterJobId] = useState(initialJobFilter || 'all');
   const [filterStage, setFilterStage] = useState('all');
 
@@ -96,7 +104,7 @@ export default function Applications({user,apps,jobs=[],initialJobFilter='all',o
                     </div>
                   </td>
                   <td>
-                    {new Date(a.applied_at).toLocaleDateString(undefined, {month:'short', day:'numeric', year:'numeric'})}
+                    {formatAppliedDate(a.applied_at)}
                   </td>
                   <td>
                     <span className={`status ${a.status}`}>
@@ -204,8 +212,9 @@ export default function Applications({user,apps,jobs=[],initialJobFilter='all',o
 
   // Recruiter View
   const filteredApps = apps.filter(a => {
-    const matchesJob = filterJobId === 'all' || String(a.job) === String(filterJobId);
-    const matchesStage = filterStage === 'all' || a.status === filterStage;
+    const jid = getAppJobId(a);
+    const matchesJob = filterJobId === 'all' || String(jid) === String(filterJobId);
+    const matchesStage = filterStage === 'all' || (a.status || 'applied').toLowerCase() === filterStage;
     return matchesJob && matchesStage;
   });
 
@@ -327,7 +336,7 @@ export default function Applications({user,apps,jobs=[],initialJobFilter='all',o
                   <td>
                     <div style={{display:'flex',alignItems:'center',gap:'10px'}}>
                       <div className="avatar small">
-                        {(a.candidate_name||'C')[0]}
+                        {(a.candidate_name?.trim()||'C')[0].toUpperCase()}
                       </div>
                       <div>
                         <span style={{fontWeight:600}}>{a.candidate_name||'Candidate'}</span>
@@ -344,7 +353,7 @@ export default function Applications({user,apps,jobs=[],initialJobFilter='all',o
                   </td>
                   <td style={{minWidth:'160px',width:'160px'}}>
                     <select
-                      value={a.status}
+                      value={(a.status || 'applied').toLowerCase()}
                       onChange={(e) => onStatusChange && onStatusChange(a.id, e.target.value)}
                       style={{
                         width:'100%',
@@ -423,7 +432,7 @@ export default function Applications({user,apps,jobs=[],initialJobFilter='all',o
                     )}
                   </td>
                   <td>
-                    {new Date(a.applied_at).toLocaleDateString(undefined, {month:'short', day:'numeric', year:'numeric'})}
+                    {formatAppliedDate(a.applied_at)}
                   </td>
                   <td>
                     <button

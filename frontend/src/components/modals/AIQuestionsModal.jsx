@@ -63,10 +63,18 @@ export default function AIQuestionsModal({ interview, onClose, onQuestionsUpdate
 
   const activeQuestions = questions.length > 0 ? questions : (generating ? [] : fallbackQuestions);
 
-  const handleCopyQuestion = (text, idx) => {
-    navigator.clipboard.writeText(text);
-    setCopiedIndex(idx);
-    setTimeout(() => setCopiedIndex(null), 2500);
+  const handleCopyQuestion = async (text, idx) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        setCopiedIndex(idx);
+        setTimeout(() => setCopiedIndex(null), 2500);
+      } else {
+        setFeedbackMsg('Clipboard unavailable in this browser context.');
+      }
+    } catch {
+      setFeedbackMsg('Could not copy question automatically.');
+    }
   };
 
   return (

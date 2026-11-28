@@ -56,3 +56,26 @@ class ApplicationWorkflowTests(TestCase):
         self.client.force_authenticate(user=self.recruiter)
         res = self.client.post('/api/v1/applications/', {'job': self.job.id}, format='json')
         self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_missing_notification_read_returns_404(self):
+        self.client.force_authenticate(user=self.candidate)
+        res = self.client.post('/api/v1/applications/notifications/999999/read/', format='json')
+        self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_candidate_cannot_schedule_interview(self):
+        app = Application.objects.create(
+            job=self.job, candidate=self.candidate, status='shortlisted',
+            resume_text='Python Django PostgreSQL experience for 4 years.'
+        )
+        self.client.force_authenticate(user=self.candidate)
+        res = self.client.post('/api/v1/applications/interviews/', {
+            'application': app.id,
+            'round': 'Tech Round',
+            'interview_time': '2026-12-10T10:00:00Z'
+        }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_auto_shortlist_rejects_invalid_threshold(self):
+        self.client.force_authenticate(user=self.recruiter)
+        res = self.client.post('/api/v1/applications/auto-shortlist/', {'threshold': 'bad'}, format='json')
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)

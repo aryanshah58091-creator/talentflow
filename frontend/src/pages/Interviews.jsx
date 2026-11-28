@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { LayoutDashboard, BriefcaseBusiness, Users, KanbanSquare, CalendarDays, Bell, LogOut, Plus, Search, ArrowUpRight, CheckCircle2, Building2, X, Clock, MapPin, DollarSign, Send, Sparkles, ChevronRight, Filter, Compass, FileText, Award, Brain, AlertTriangle, ShieldCheck, Check, RotateCcw, HelpCircle, Video, Calendar, Star, MessageSquare, ExternalLink, CalendarPlus, Copy, CheckCheck, BarChart3, TrendingUp, UploadCloud, Download } from 'lucide-react';
-import { api, uploadResumeFile } from '../api';
+import { api, unwrapList } from '../api';
 import ScheduleInterviewModal from '../components/modals/ScheduleInterviewModal';
 import ScorecardModal from '../components/modals/ScorecardModal';
 import AIQuestionsModal from '../components/modals/AIQuestionsModal';
@@ -19,6 +19,8 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
   const [activeAIQuestionsInterview, setActiveAIQuestionsInterview] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
   const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+  const isRecruiter = isRecruiter || user?.role === 'admin' || !!user?.is_staff;
 
   useEffect(() => {
     if (initialScheduleApp) {
@@ -28,9 +30,16 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
     }
   }, [initialScheduleApp]);
 
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
   const showToast = (message, type = 'info') => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
+    toastTimerRef.current = setTimeout(() => setToast(null), 4000);
   };
 
   const loadInterviews = async () => {
@@ -38,7 +47,7 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
     try {
       setError('');
       const data = await api('/applications/interviews/');
-      setInterviews(data.results || data || []);
+      setInterviews(unwrapList(data));
     } catch (e) {
       setError(e.message || 'Failed to load interviews.');
     } finally {
@@ -60,15 +69,23 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
       loadInterviews();
       if (reloadApps) reloadApps();
     } catch (e) {
-      alert('Status update failed: ' + e.message);
+      showToast('Status update failed: ' + (e.message || 'Unknown error'), 'error');
     }
   };
 
-  const copyMeetingLink = (id, link) => {
+  const copyMeetingLink = async (id, link) => {
     if (!link) return;
-    navigator.clipboard.writeText(link);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2500);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link);
+      } else {
+        throw new Error('Clipboard API unavailable');
+      }
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2500);
+    } catch {
+      showToast('Unable to copy automatically — please copy the URL from the box.', 'error');
+    }
   };
 
   // Filter & Search Logic
@@ -83,14 +100,16 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
 
     if (!matchesSearch) return false;
 
-    const interviewDate = new Date(item.interview_time);
+    const interviewDate = item.interview_time ? new Date(item.interview_time) : null;
+    const isValidDate = interviewDate && !isNaN(interviewDate.getTime());
     const now = new Date();
-    const isTodayDate = interviewDate.getDate() === now.getDate() &&
+    const isTodayDate = isValidDate &&
+      interviewDate.getDate() === now.getDate() &&
       interviewDate.getMonth() === now.getMonth() &&
       interviewDate.getFullYear() === now.getFullYear();
 
     if (filter === 'upcoming') {
-      return item.status === 'scheduled' && interviewDate >= now;
+      return item.status === 'scheduled' && isValidDate && interviewDate >= now;
     }
     if (filter === 'today') {
       return isTodayDate;
@@ -105,15 +124,17 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
   });
 
   const now = new Date();
-  const upcomingCount = interviews.filter(i => i.status === 'scheduled' && new Date(i.interview_time) >= now).length;
-  const todayCount = interviews.filter(i => {
+  const upcomingCount = interviews.filter(i => {
+    if (i.status !== 'scheduled' || !i.interview_time) return false;
     const d = new Date(i.interview_time);
-    return d.getDate() === now.getDate() && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+    return !isNaN(d.getTime()) && d >= now;
+  }).length;
+  const todayCount = interviews.filter(i => {
+    if (!i.interview_time) return false;
+    const d = new Date(i.interview_time);
+    return !isNaN(d.getTime()) && d.getDate() === now.getDate() && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
   }).length;
   const completedCount = interviews.filter(i => i.status === 'completed').length;
-  const avgMatch = apps && apps.length > 0
-    ? Math.round(apps.filter(a => a.match_score).reduce((acc, a) => acc + a.match_score, 0) / Math.max(1, apps.filter(a => a.match_score).length))
-    : 84;
 
   return (
     <div style={{animation:'tfFadeIn 0.3s ease'}}>
@@ -129,19 +150,19 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
         <div>
           <div className="eyebrow" style={{display:'inline-flex',alignItems:'center',gap:'6px',color:'#4f46e5',marginBottom:'6px'}}>
             <CalendarDays size={13}/>
-            <span>{user?.role === 'recruiter' ? 'INTERVIEW ORCHESTRATOR & SCORECARDS' : 'MY SCHEDULED INTERVIEWS'}</span>
+            <span>{isRecruiter ? 'INTERVIEW ORCHESTRATOR & SCORECARDS' : 'MY SCHEDULED INTERVIEWS'}</span>
           </div>
           <h2 className="interviewHubTitle">
-            {user?.role === 'recruiter' ? 'Interview Schedules & Candidate Evaluations' : 'Your Upcoming Interviews & Meeting Links'}
+            {isRecruiter ? 'Interview Schedules & Candidate Evaluations' : 'Your Upcoming Interviews & Meeting Links'}
           </h2>
           <p className="muted" style={{margin:0,fontSize:'13.5px',color:'#64748b'}}>
-            {user?.role === 'recruiter'
+            {isRecruiter
               ? 'Organize multi-round technical screens, track live scorecards, and review candidate AI dossiers.'
               : 'Join upcoming video meetings directly, synchronize with Google Calendar, and review round preparations.'}
           </p>
         </div>
 
-        {user?.role === 'recruiter' && (
+        {isRecruiter && (
           <button
             type="button"
             className="primary"
@@ -213,7 +234,7 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
           </div>
           <div>
             <div style={{fontSize:'12px',fontWeight:700,color:'#64748b',textTransform:'uppercase',letterSpacing:'0.5px'}}>
-              {user?.role === 'recruiter' ? 'Completed & Scored' : 'Completed Rounds'}
+              {isRecruiter ? 'Completed & Scored' : 'Completed Rounds'}
             </div>
             <div style={{fontSize:'22px',fontWeight:800,color:'#0f172a',marginTop:'2px'}}>
               {completedCount}
@@ -225,7 +246,7 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
       {/* Filter and Search Bar */}
       <div className="interviewFilterBar">
         <div className="interviewTabs">
-          {(user?.role === 'recruiter' ? [
+          {(isRecruiter ? [
             ['all', `All (${interviews.length})`],
             ['upcoming', `Upcoming (${upcomingCount})`],
             ['today', `Today (${todayCount})`],
@@ -253,7 +274,7 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
             <Search size={15} style={{position:'absolute',left:'11px',top:'50%',transform:'translateY(-50%)',color:'#94a3b8'}}/>
             <input
               type="text"
-              placeholder={user?.role === 'recruiter' ? "Search candidate, role, or round..." : "Search role, company, or round..."}
+              placeholder={isRecruiter ? "Search candidate, role, or round..." : "Search role, company, or round..."}
               value={search}
               onChange={e => setSearch(e.target.value)}
               style={{
@@ -302,11 +323,11 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
           <p style={{maxWidth:'420px',margin:'0 auto 20px',color:'#64748b',fontSize:'13.5px',lineHeight:'1.5'}}>
             {filter !== 'all'
               ? `There are no interviews matching the "${filter}" filter.`
-              : user?.role === 'recruiter'
+              : isRecruiter
                 ? 'No interviews have been scheduled yet. You can invite shortlisted candidates to a technical or HR round in seconds.'
                 : 'You have no scheduled interviews at this time. Once a recruiter schedules a session, it will appear here with a direct video meeting link.'}
           </p>
-          {user?.role === 'recruiter' && filter === 'all' && (
+          {isRecruiter && filter === 'all' && (
             <button
               type="button"
               className="primary"
@@ -327,16 +348,14 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
             const googleCalUrl = getGoogleCalendarUrl(item);
             const hasMeetingLink = Boolean(item.meeting_link && item.meeting_link.startsWith('http'));
             const relativeTime = formatRelativeInterviewTime(item.interview_time);
-            const dateObj = new Date(item.interview_time);
+            const dateObj = item.interview_time ? new Date(item.interview_time) : null;
+            const hasValidDate = dateObj && !isNaN(dateObj.getTime());
 
             // Calculate feedback average rating
             const feedbackList = item.feedback_entries || [];
             const avgRating = feedbackList.length > 0
               ? Math.round(feedbackList.reduce((acc, f) => acc + (f.rating || 0), 0) / feedbackList.length)
               : 0;
-
-            // Find matching application if available
-            const matchedApp = apps?.find(a => a.id === item.application || (item.candidate_id && a.candidate === item.candidate_id));
 
             return (
               <div key={item.id} className={`interviewCard ${item.status}`}>
@@ -372,7 +391,7 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
                       width:'44px',
                       height:'44px',
                       borderRadius:'12px',
-                      background: user?.role === 'recruiter'
+                      background: isRecruiter
                         ? 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)'
                         : 'linear-gradient(135deg, #2563eb 0%, #38bdf8 100%)',
                       color:'#fff',
@@ -383,15 +402,15 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
                       justifyContent:'center',
                       flexShrink: 0
                     }}>
-                      {user?.role === 'recruiter'
-                        ? (item.candidate_name || item.candidate_username || 'C')[0].toUpperCase()
-                        : (item.company_name || item.job_title || 'T')[0].toUpperCase()}
+                      {isRecruiter
+                        ? ((item.candidate_name?.trim() || item.candidate_username?.trim() || 'C')[0].toUpperCase())
+                        : ((item.company_name?.trim() || item.job_title?.trim() || 'T')[0].toUpperCase())}
                     </div>
 
                     <div style={{flex:1,minWidth:0}}>
                       <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'6px'}}>
                         <b style={{fontSize:'16px',color:'#0f172a',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
-                          {user?.role === 'recruiter'
+                          {isRecruiter
                             ? (item.candidate_name || item.candidate_username || 'Candidate')
                             : (item.job_title || 'Interview Round')}
                         </b>
@@ -399,7 +418,7 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
                       <div style={{fontSize:'13px',color:'#475569',fontWeight:600,display:'flex',alignItems:'center',gap:'4px'}}>
                         <BriefcaseBusiness size={13} style={{color:'#64748b',flexShrink:0}}/>
                         <span style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
-                          {user?.role === 'recruiter'
+                          {isRecruiter
                             ? `${item.job_title || 'Role'} • ${item.company_name || 'TalentFlow'}`
                             : `${item.company_name || 'TalentFlow'} • Round: ${item.round}`}
                         </span>
@@ -409,7 +428,7 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
 
                   {/* Badges Bar: Match score, Aptitude, Mode */}
                   <div style={{display:'flex',alignItems:'center',gap:'8px',marginTop:'12px',flexWrap:'wrap'}}>
-                    {user?.role === 'recruiter' && item.match_score && (
+                    {isRecruiter && item.match_score && (
                       <span className="pill" style={{background:'#eff6ff',color:'#1d4ed8',borderColor:'#bfdbfe',fontSize:'11px',padding:'2px 8px'}}>
                         <Sparkles size={11}/> {item.match_score}% ATS Resume Match
                       </span>
@@ -447,29 +466,37 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
                   }}>
                     <div style={{display:'flex',alignItems:'center',gap:'6px'}}>
                       <Calendar size={14} style={{color:'#6366f1'}}/>
-                      <b>{dateObj.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric', year:'numeric' })}</b>
-                      <span style={{color:'#94a3b8'}}>•</span>
-                      <span>{dateObj.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })}</span>
+                      {hasValidDate ? (
+                        <>
+                          <b>{dateObj.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric', year:'numeric' })}</b>
+                          <span style={{color:'#94a3b8'}}>•</span>
+                          <span>{dateObj.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })}</span>
+                        </>
+                      ) : (
+                        <b>Date TBD</b>
+                      )}
                     </div>
 
                     {/* Google Calendar Link */}
-                    <a
-                      href={googleCalUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Add to Google Calendar"
-                      style={{
-                        color:'#4f46e5',
-                        fontWeight:700,
-                        fontSize:'11.5px',
-                        display:'inline-flex',
-                        alignItems:'center',
-                        gap:'4px',
-                        textDecoration:'none'
-                      }}
-                    >
-                      <CalendarPlus size={13}/> + Google Cal
-                    </a>
+                    {googleCalUrl !== '#' && (
+                      <a
+                        href={googleCalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Add to Google Calendar"
+                        style={{
+                          color:'#4f46e5',
+                          fontWeight:700,
+                          fontSize:'11.5px',
+                          display:'inline-flex',
+                          alignItems:'center',
+                          gap:'4px',
+                          textDecoration:'none'
+                        }}
+                      >
+                        <CalendarPlus size={13}/> + Google Cal
+                      </a>
+                    )}
                   </div>
 
                   {/* Meeting link box */}
@@ -503,7 +530,7 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
                   </div>
 
                   {/* Feedback preview if already scored (strictly for recruiter) */}
-                  {user?.role === 'recruiter' && feedbackList.length > 0 && (
+                  {isRecruiter && feedbackList.length > 0 && (
                     <div style={{
                       marginTop:'10px',
                       padding:'10px 14px',
@@ -591,7 +618,7 @@ export default function Interviews({ user, apps, jobs, reloadApps, initialSchedu
                   </div>
 
                   {/* Recruiter Controls: AI Questions, Scorecard & Status */}
-                  {user?.role === 'recruiter' && (
+                  {isRecruiter && (
                     <div style={{display:'flex',alignItems:'center',gap:'6px',flexWrap:'wrap'}}>
                       {/* AI Questions Bank Button (Recruiter Only) */}
                       <button

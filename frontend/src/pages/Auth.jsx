@@ -1,81 +1,139 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { LayoutDashboard, BriefcaseBusiness, Users, KanbanSquare, CalendarDays, Bell, LogOut, Plus, Search, ArrowUpRight, CheckCircle2, Building2, X, Clock, MapPin, DollarSign, Send, Sparkles, ChevronRight, Filter, Compass, FileText, Award, Brain, AlertTriangle, ShieldCheck, Check, RotateCcw, HelpCircle, Video, Calendar, Star, MessageSquare, ExternalLink, CalendarPlus, Copy, CheckCheck, BarChart3, TrendingUp, UploadCloud, Download } from 'lucide-react';
-import { api, uploadResumeFile } from '../api';
+import React, { useEffect, useState } from 'react';
+import { ArrowUpRight, Sparkles } from 'lucide-react';
+import { api, enableDemoMode } from '../api';
+import { demoStore } from '../api/demoStore';
 
-export default function Auth({onLogin}){
-  const [mode,setMode]=useState('login');
+export default function Auth({ onLogin, initialError = '' }) {
+  const [mode, setMode] = useState('login');
 
-  const [form,setForm]=useState({
-    username:'demo_recruiter',
-    email:'recruiter@talentflow.local',
-    password:'DemoPass123!',
-    first_name:'Alex',
-    last_name:'Recruiter',
-    role:'recruiter'
+  const [form, setForm] = useState({
+    username: 'demo_recruiter',
+    email: 'recruiter@talentflow.local',
+    password: 'DemoPass123!',
+    first_name: 'Alex',
+    last_name: 'Recruiter',
+    role: 'recruiter'
   });
 
-  const [err,setErr]=useState('');
-  const [loading,setLoading]=useState(false);
+  const [err, setErr] = useState(initialError);
+  const [loading, setLoading] = useState(false);
 
-  const setDemoCredentials=(role)=>{
-    if(role==='recruiter'){
-      setForm({
-        ...form,
-        username:'demo_recruiter',
-        email:'recruiter@talentflow.local',
-        password:'DemoPass123!',
-        role:'recruiter'
+  useEffect(() => {
+    if (initialError) setErr(initialError);
+  }, [initialError]);
+
+  const launchInstantDemo = (role = 'recruiter') => {
+    setErr('');
+    setLoading(true);
+    enableDemoMode();
+    try {
+      const data = demoStore.handle('/auth/token', {
+        method: 'POST',
+        body: JSON.stringify({
+          username: `demo_${role}`,
+          password: 'DemoPass123!'
+        })
       });
-    }else{
+      localStorage.setItem('tf_token', data.token);
+      localStorage.setItem('tf_user', JSON.stringify(data.user));
+      onLogin(data.user);
+    } catch (e) {
+      setErr(e.message || 'Demo launch failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const setDemoCredentials = (role) => {
+    setErr('');
+    if (role === 'recruiter') {
       setForm({
         ...form,
-        username:'demo_candidate',
-        email:'candidate@talentflow.local',
-        password:'DemoPass123!',
-        role:'candidate'
+        username: 'demo_recruiter',
+        email: 'recruiter@talentflow.local',
+        password: 'DemoPass123!',
+        first_name: 'Alex',
+        last_name: 'Recruiter',
+        role: 'recruiter'
+      });
+    } else {
+      setForm({
+        ...form,
+        username: 'demo_candidate',
+        email: 'candidate@talentflow.local',
+        password: 'DemoPass123!',
+        first_name: 'Priya',
+        last_name: 'Candidate',
+        role: 'candidate'
       });
     }
   };
 
-  const submit=async e=>{
+  const submit = async (e) => {
     e.preventDefault();
     setErr('');
     setLoading(true);
 
-    try{
+    const isDemoAccount =
+      form.username.trim() === 'demo_recruiter' ||
+      form.username.trim() === 'demo_candidate';
+
+    try {
       let data;
 
-      if(mode==='login'){
-        data=await api('/auth/token/',{
-          method:'POST',
-          body:JSON.stringify({
-            username:form.username,
-            password:form.password
+      if (mode === 'login') {
+        data = await api('/auth/token/', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: form.username.trim(),
+            password: form.password
           })
         });
-      }else{
-        data=await api('/accounts/register/',{
-          method:'POST',
-          body:JSON.stringify(form)
+      } else {
+        data = await api('/accounts/register/', {
+          method: 'POST',
+          body: JSON.stringify({
+            ...form,
+            username: form.username.trim(),
+            email: form.email.trim()
+          })
         });
       }
 
-      const authToken = data.token;
+      const authToken = data?.token;
+      if (!authToken) {
+        throw new Error('Authentication token missing from server response.');
+      }
       localStorage.setItem('tf_token', authToken);
 
-      let u = mode === 'login'
-        ? await api('/accounts/me/', {
-            headers: {
-              Authorization: `Token ${authToken}`
-            }
-          })
-        : data.user;
+      let u = data?.user;
+      if (!u || !u.id) {
+        u = await api('/accounts/me/', {
+          headers: {
+            Authorization: `Token ${authToken}`
+          }
+        });
+      }
+
+      if (!u || !u.id) {
+        throw new Error('Unable to load user profile after authentication.');
+      }
 
       localStorage.setItem('tf_user', JSON.stringify(u));
       onLogin(u);
-    }catch(e){
-      setErr(e.message);
-    }finally{
+    } catch (e) {
+      // If logging in as demo recruiter or demo candidate and network/cloud policy blocks it,
+      // seamlessly enter interactive demo mode without failing
+      if (isDemoAccount) {
+        console.warn('Network issue encountered during demo login. Activating interactive demo mode fallback.');
+        launchInstantDemo(form.username.includes('candidate') ? 'candidate' : 'recruiter');
+        return;
+      }
+
+      localStorage.removeItem('tf_token');
+      localStorage.removeItem('tf_user');
+      setErr(e.message || 'Authentication failed. Please try again or use Quick Demo Access.');
+    } finally {
       setLoading(false);
     }
   };
@@ -107,7 +165,7 @@ export default function Auth({onLogin}){
               boxShadow:mode==='login'?'0 2px 6px rgba(0,0,0,0.06)':'none',
               transition:'all 0.2s'
             }}
-            onClick={()=>setMode('login')}
+            onClick={() => { setMode('login'); setErr(''); }}
           >
             Sign In
           </button>
@@ -126,13 +184,36 @@ export default function Auth({onLogin}){
               boxShadow:mode==='register'?'0 2px 6px rgba(0,0,0,0.06)':'none',
               transition:'all 0.2s'
             }}
-            onClick={()=>setMode('register')}
+            onClick={() => { setMode('register'); setErr(''); }}
           >
             Create Account
           </button>
         </div>
 
-        {err&&<div className="alert alertError"><span>{err}</span></div>}
+        {err && (
+          <div className="alert alertError" style={{flexDirection:'column',alignItems:'flex-start',gap:'10px'}}>
+            <span>{err}</span>
+            <button
+              type="button"
+              style={{
+                background:'#4f46e5',
+                color:'#ffffff',
+                border:0,
+                padding:'6px 12px',
+                borderRadius:'6px',
+                fontSize:'12px',
+                fontWeight:600,
+                cursor:'pointer',
+                display:'inline-flex',
+                alignItems:'center',
+                gap:'6px'
+              }}
+              onClick={() => launchInstantDemo('recruiter')}
+            >
+              <Sparkles size={13}/> Enter Interactive Showcase Mode
+            </button>
+          </div>
+        )}
 
         <form onSubmit={submit}>
           {mode==='register'&&(
@@ -158,8 +239,9 @@ export default function Auth({onLogin}){
               </div>
 
               <div style={{display:'flex',alignItems:'center',gap:'8px'}}>
-                <label style={{fontSize:'12.5px',fontWeight:600,color:'#475569'}}>Account Role:</label>
+                <label htmlFor="auth-role" style={{fontSize:'12.5px',fontWeight:600,color:'#475569',whiteSpace:'nowrap'}}>Account Role:</label>
                 <select
+                  id="auth-role"
                   value={form.role}
                   onChange={e=>
                     setForm({...form,role:e.target.value})
@@ -195,7 +277,8 @@ export default function Auth({onLogin}){
 
           <input
             type="password"
-            placeholder="Password"
+            placeholder={mode==='register'?'Password (min 8 characters)':'Password'}
+            minLength={mode==='register'?8:undefined}
             value={form.password}
             onChange={e=>
               setForm({...form,password:e.target.value})
@@ -209,28 +292,29 @@ export default function Auth({onLogin}){
           </button>
         </form>
 
-        <div className="demoBox">
-          <span>⚡ Quick Demo Access</span>
-          <div className="demoActions">
+        <div className="demoBox" style={{marginTop:'22px'}}>
+          <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:'10px'}}>
+            <span style={{fontWeight:600,color:'#334155',fontSize:'12.5px'}}>⚡ Quick Demo Access</span>
+            <span style={{fontSize:'11.5px',color:'#64748b'}}>Instant Interactive Access</span>
+          </div>
+          <div className="demoActions" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
             <button
               type="button"
               className="demoBtn"
-              onClick={()=>{
-                setDemoCredentials('recruiter');
-                setMode('login');
-              }}
+              style={{display:'flex',flexDirection:'column',alignItems:'center',gap:'4px',padding:'12px 10px'}}
+              onClick={() => launchInstantDemo('recruiter')}
             >
-              Demo Recruiter
+              <b style={{fontSize:'13px',color:'#0f172a'}}>Demo Recruiter</b>
+              <small style={{fontSize:'11px',color:'#64748b'}}>Hiring pipeline & AI</small>
             </button>
             <button
               type="button"
               className="demoBtn"
-              onClick={()=>{
-                setDemoCredentials('candidate');
-                setMode('login');
-              }}
+              style={{display:'flex',flexDirection:'column',alignItems:'center',gap:'4px',padding:'12px 10px'}}
+              onClick={() => launchInstantDemo('candidate')}
             >
-              Demo Candidate
+              <b style={{fontSize:'13px',color:'#0f172a'}}>Demo Candidate</b>
+              <small style={{fontSize:'11px',color:'#64748b'}}>Jobs & Assessments</small>
             </button>
           </div>
         </div>
@@ -238,4 +322,3 @@ export default function Auth({onLogin}){
     </div>
   );
 }
-

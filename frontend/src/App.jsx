@@ -8,7 +8,8 @@ import {
   BarChart3, TrendingUp
 } from 'lucide-react';
 import './styles.css';
-import { api } from './api';
+import { api, clearAuthStorage, getToken, unwrapList, isDemoMode, enableDemoMode } from './api';
+import { demoStore } from './api/demoStore';
 import Auth from './pages/Auth';
 import Dashboard from './pages/Dashboard';
 import Jobs from './pages/Jobs';
@@ -22,98 +23,183 @@ import HowAssessmentWorksModal from './components/modals/HowAssessmentWorksModal
 import AssessmentPortal from './components/assessment/AssessmentPortal';
 import RecruiterAssessmentModal from './components/modals/RecruiterAssessmentModal';
 
+const isRecruiterRole = (u) => u?.role === 'recruiter' || u?.role === 'admin' || !!u?.is_staff;
+
 export default function App() {
-  const [user,setUser]=useState(
-    JSON.parse(localStorage.getItem('tf_user')||'null')
-  );
-  const [view,setViewState]=useState(()=>{
+  // Start as null — resolved after token check
+  const [user, setUser] = useState(null);
+  // True while we are verifying a saved token; prevents dashboard flash
+  const [authChecking, setAuthChecking] = useState(() => !!getToken());
+  const [sessionError, setSessionError] = useState('');
+  const [view, setViewState] = useState(() => {
     const saved = localStorage.getItem('tf_view');
-    const valid = ['dashboard','jobs','applications','pipeline','interviews','create','analytics'];
+    const valid = ['dashboard', 'jobs', 'applications', 'pipeline', 'interviews', 'create', 'analytics'];
     return saved && valid.includes(saved) ? saved : 'dashboard';
   });
 
   const setView = (newView) => {
+    if (newView !== 'applications') {
+      setApplicationsJobFilter('all');
+    }
     localStorage.setItem('tf_view', newView);
     setViewState(newView);
   };
 
-  const [jobs,setJobs]=useState([]);
-  const [apps,setApps]=useState([]);
-  const [notifications,setNotifications]=useState([]);
-  const [showNotifications,setShowNotifications]=useState(false);
-  const [updatingAppId,setUpdatingAppId]=useState(null);
-  const [pipelineToast,setPipelineToast]=useState(null);
-  const [howAssessmentWorksModal,setHowAssessmentWorksModal]=useState(false);
+  const [jobs, setJobs] = useState([]);
+  const [apps, setApps] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [updatingAppId, setUpdatingAppId] = useState(null);
+  const [pipelineToast, setPipelineToast] = useState(null);
+  const toastTimerRef = useRef(null);
+  const [howAssessmentWorksModal, setHowAssessmentWorksModal] = useState(false);
   const [applicationsJobFilter, setApplicationsJobFilter] = useState('all');
-  const [error,setError]=useState('');
+  const [error, setError] = useState('');
 
-  // Sync user profile on mount to ensure fresh role and permissions
-  useEffect(()=>{
-    const token = localStorage.getItem('tf_token');
-    if (token) {
-      api('/accounts/me/')
-        .then(u => {
-          if (u && u.id) {
-            localStorage.setItem('tf_user', JSON.stringify(u));
-            setUser(u);
-          }
-        })
-        .catch(err => {
-          console.warn('Profile sync on mount:', err);
-          if (err.message && (err.message.includes('401') || err.message.toLowerCase().includes('token') || err.message.toLowerCase().includes('credential'))) {
-            logout();
-          }
-        });
-    }
+  const showToast = (toastObj) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setPipelineToast(toastObj);
+    toastTimerRef.current = setTimeout(() => setPipelineToast(null), 4500);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
   }, []);
 
-  useEffect(()=>{
-    if(user){
+  // Listen for mid-session 401 unauthorized events
+  useEffect(() => {
+    const handleUnauthorized = (ev) => {
+      setUser(null);
+      setJobs([]);
+      setApps([]);
+      setNotifications([]);
+      setShowNotifications(false);
+      setSessionError(ev?.detail?.message || 'Your session expired. Please sign in again.');
+    };
+    window.addEventListener('tf:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('tf:unauthorized', handleUnauthorized);
+  }, []);
+
+  // Verify saved token on mount — redirect to login if invalid/missing
+  useEffect(() => {
+    const token = getToken();
+    if (!token) {
+      clearAuthStorage();
+      setAuthChecking(false);
+      return;
+    }
+
+    // If session was operating in demo mode or using a demo token, restore smoothly
+    if (isDemoMode() || token.startsWith('demo-token-')) {
+      enableDemoMode();
+      let savedUser = null;
+      try {
+        savedUser = JSON.parse(localStorage.getItem('tf_user'));
+      } catch {}
+      if (savedUser && savedUser.id) {
+        setUser(savedUser);
+      } else {
+        const fallbackUser = token.includes('candidate')
+          ? { id: 2, username: 'demo_candidate', email: 'candidate@talentflow.local', first_name: 'Priya', last_name: 'Candidate', role: 'candidate' }
+          : { id: 1, username: 'demo_recruiter', email: 'recruiter@talentflow.local', first_name: 'Alex', last_name: 'Recruiter', role: 'recruiter' };
+        localStorage.setItem('tf_user', JSON.stringify(fallbackUser));
+        setUser(fallbackUser);
+      }
+      setAuthChecking(false);
+      return;
+    }
+
+    let active = true;
+    api('/accounts/me/')
+      .then(u => {
+        if (!active) return;
+        if (u && u.id) {
+          localStorage.setItem('tf_user', JSON.stringify(u));
+          setUser(u);
+          setSessionError('');
+        } else {
+          clearAuthStorage();
+          setUser(null);
+        }
+      })
+      .catch(err => {
+        if (!active) return;
+        console.warn('Profile sync on mount:', err);
+        clearAuthStorage();
+        setUser(null);
+        if (err?.status === 401 || err?.status === 403) {
+          setSessionError('Your session expired. Please sign in again.');
+        } else if (err?.message) {
+          setSessionError(err.message);
+        }
+      })
+      .finally(() => {
+        if (active) setAuthChecking(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (user) {
       load();
     }
-  },[user,view]);
+  }, [user, view]);
 
-  const loadNotifications=async()=>{
-    try{
-      const data=await api('/applications/notifications/');
-      setNotifications(data.results||data||[]);
-    }catch(e){
+  const loadNotifications = async () => {
+    try {
+      const data = await api('/applications/notifications/');
+      setNotifications(unwrapList(data));
+    } catch (e) {
       console.warn('Notifications fetch error:', e);
     }
   };
 
-  const markNotificationRead=async(notifId)=>{
-    try{
-      await api(`/applications/notifications/${notifId}/read/`,{method:'POST'});
-      setNotifications(prev=>prev.map(n=>n.id===notifId?{...n,is_read:true}:n));
-    }catch(e){
+  const markNotificationRead = async (notifId) => {
+    try {
+      await api(`/applications/notifications/${notifId}/read/`, { method: 'POST' });
+      setNotifications(prev => prev.map(n => n.id === notifId ? { ...n, is_read: true } : n));
+    } catch (e) {
       console.error(e);
     }
   };
 
-  const markAllNotificationsRead=async()=>{
-    try{
-      await api('/applications/notifications/read-all/',{method:'POST'});
-      setNotifications(prev=>prev.map(n=>({...n,is_read:true})));
-    }catch(e){
+  const markAllNotificationsRead = async () => {
+    try {
+      await api('/applications/notifications/read-all/', { method: 'POST' });
+      setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
+    } catch (e) {
       console.error(e);
     }
   };
 
   const [scheduleForApp, setScheduleForApp] = useState(null);
 
-  const load=async()=>{
-    try{
+  const load = async () => {
+    try {
       setError('');
+      const errors = [];
       const [jobsData, appsData] = await Promise.all([
-        api('/jobs/').catch(e => { console.warn('Jobs fetch error:', e); return []; }),
-        api('/applications/').catch(e => { console.warn('Apps fetch error:', e); return []; })
+        api('/jobs/').catch(e => {
+          console.warn('Jobs fetch error:', e);
+          errors.push(e.message || 'Failed to load jobs');
+          return null;
+        }),
+        api('/applications/').catch(e => {
+          console.warn('Apps fetch error:', e);
+          errors.push(e.message || 'Failed to load applications');
+          return null;
+        })
       ]);
-      setJobs(jobsData.results || jobsData || []);
-      setApps(appsData.results || appsData || []);
+      if (jobsData !== null) setJobs(unwrapList(jobsData));
+      if (appsData !== null) setApps(unwrapList(appsData));
+      if (errors.length > 0) {
+        setError(errors[0]);
+      }
       loadNotifications();
-    }catch(e){
-      setError(e.message);
+    } catch (e) {
+      setError(e.message || 'Failed to load workspace data.');
     }
   };
 
@@ -195,43 +281,44 @@ export default function App() {
         body:JSON.stringify({status})
       });
 
-      if(status === 'shortlisted'){
-        setPipelineToast({
-          type:'success',
-          message:'Candidate moved to Shortlisted! 15-min Online Aptitude Assessment invitation has been unlocked and sent.'
+      if (status === 'shortlisted') {
+        showToast({
+          type: 'success',
+          message: 'Candidate moved to Shortlisted! 15-min Online Aptitude Assessment invitation has been unlocked and sent.'
         });
       } else if (status === 'offer') {
-        setPipelineToast({
-          type:'success',
-          message:'🎉 Candidate moved to OFFER EXTENDED stage! Employment packet & offer ready.'
+        showToast({
+          type: 'success',
+          message: '🎉 Candidate moved to OFFER EXTENDED stage! Employment packet & offer ready.'
         });
       } else if (status === 'hired') {
-        setPipelineToast({
-          type:'success',
-          message:'🚀 Congratulations! Candidate officially marked as HIRED! Welcome aboard.'
+        showToast({
+          type: 'success',
+          message: '🚀 Congratulations! Candidate officially marked as HIRED! Welcome aboard.'
         });
       } else {
-        setPipelineToast({
-          type:'info',
-          message:`Candidate status successfully moved to ${status.toUpperCase()}.`
+        showToast({
+          type: 'info',
+          message: `Candidate status successfully moved to ${status.toUpperCase()}.`
         });
       }
-      setTimeout(()=>setPipelineToast(null), 4500);
 
       // Background re-fetch to sync full side effects
-      const data=await api('/applications/');
-      setApps(data.results||data);
+      const data = await api('/applications/');
+      setApps(unwrapList(data));
       loadNotifications();
-    }catch(e){
+    } catch (e) {
       // Revert optimistic state on error
       setApps(previousApps);
-      alert('Could not update applicant stage: ' + (e.message || 'Please check your connection.'));
-    }finally{
+      setError('Could not update applicant stage: ' + (e.message || 'Please check your connection.'));
+    } finally {
       setUpdatingAppId(null);
     }
   };
 
   const handleLogin = (u) => {
+    setSessionError('');
+    setError('');
     setJobs([]);
     setApps([]);
     setNotifications([]);
@@ -239,24 +326,48 @@ export default function App() {
     setUser(u);
   };
 
-  const logout=()=>{
-    localStorage.clear();
+  const logout = () => {
+    clearAuthStorage();
     setJobs([]);
     setApps([]);
     setNotifications([]);
+    setShowNotifications(false);
     setView('dashboard');
     setUser(null);
   };
 
   useEffect(() => {
-    if (user?.role === 'candidate' && (view === 'pipeline' || view === 'create')) {
+    if (user && !isRecruiterRole(user) && (view === 'pipeline' || view === 'create' || view === 'analytics')) {
       setView('dashboard');
     }
   }, [user, view]);
 
-  if(!user){
-    return <Auth onLogin={handleLogin}/>;
+  // Show a minimal loading screen while the saved token is being verified
+  if(authChecking){
+    return (
+      <div style={{
+        display:'flex',alignItems:'center',justifyContent:'center',
+        height:'100vh',background:'#0f172a',flexDirection:'column',gap:'16px'
+      }}>
+        <div style={{
+          width:'40px',height:'40px',border:'3px solid #334155',
+          borderTop:'3px solid #6366f1',borderRadius:'50%',
+          animation:'spin 0.8s linear infinite'
+        }}/>
+        <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
+        <span style={{color:'#64748b',fontSize:'14px'}}>Verifying session…</span>
+      </div>
+    );
   }
+
+  if (!user) {
+    return <Auth onLogin={handleLogin} initialError={sessionError} />;
+  }
+
+  const isRecruiter = isRecruiterRole(user);
+  const displayInitial = (user.first_name?.trim() || user.username?.trim() || 'U')[0].toUpperCase();
+  const displayName = user.first_name?.trim() || user.username || 'User';
+  const displayRole = (user.role || 'user').toUpperCase();
 
   return (
     <div className="shell">
@@ -268,25 +379,25 @@ export default function App() {
         <div className="muted">Recruitment & Hiring Pipeline</div>
 
         <nav>
-          {(user.role==='recruiter'?[
-            ['dashboard',LayoutDashboard,'Dashboard'],
-            ['jobs',BriefcaseBusiness,'Job Openings'],
-            ['applications',Users,'Candidates & Screener'],
-            ['pipeline',KanbanSquare,'Hiring Pipeline'],
-            ['interviews',CalendarDays,'Interviews'],
-            ['analytics',BarChart3,'Analytics & Funnel']
-          ]:[
-            ['dashboard',LayoutDashboard,'Dashboard'],
-            ['jobs',BriefcaseBusiness,'Find Jobs'],
-            ['applications',FileText,'My Applications'],
-            ['interviews',CalendarDays,'My Interviews']
-          ]).map(([id,I,label])=>(
+          {(isRecruiter ? [
+            ['dashboard', LayoutDashboard, 'Dashboard'],
+            ['jobs', BriefcaseBusiness, 'Job Openings'],
+            ['applications', Users, 'Candidates & Screener'],
+            ['pipeline', KanbanSquare, 'Hiring Pipeline'],
+            ['interviews', CalendarDays, 'Interviews'],
+            ['analytics', BarChart3, 'Analytics & Funnel']
+          ] : [
+            ['dashboard', LayoutDashboard, 'Dashboard'],
+            ['jobs', BriefcaseBusiness, 'Find Jobs'],
+            ['applications', FileText, 'My Applications'],
+            ['interviews', CalendarDays, 'My Interviews']
+          ]).map(([id, I, label]) => (
             <button
-              className={view===id?'active':''}
-              onClick={()=>setView(id)}
+              className={view === id ? 'active' : ''}
+              onClick={() => setView(id)}
               key={id}
             >
-              <I size={18}/>
+              <I size={18} />
               {label}
             </button>
           ))}
@@ -295,80 +406,103 @@ export default function App() {
         <div className="sidebottom">
           <div className="userMini">
             <div className="avatar">
-              {(user.first_name||user.username)[0].toUpperCase()}
+              {displayInitial}
             </div>
 
             <div>
-              <b>{user.first_name||user.username}</b>
-              <small>{user.role}</small>
+              <b>{displayName}</b>
+              <small>{user.role || 'user'}</small>
             </div>
           </div>
 
           <button onClick={logout}>
-            <LogOut size={17}/>
+            <LogOut size={17} />
             Sign out
           </button>
         </div>
       </aside>
 
       <main>
+        {isDemoMode() && (
+          <div className="demoShowcaseBanner">
+            <div className="demoShowcaseLeft">
+              <span className="demoPulseDot"></span>
+              <span><strong>Interactive Portfolio Showcase</strong> — Full drag-and-drop hiring pipeline, AI scoring & skill assessments active.</span>
+            </div>
+            <button
+              type="button"
+              className="demoResetBtn"
+              title="Reset demo data to initial state"
+              onClick={() => {
+                demoStore.reset();
+                load();
+                showToast({ type: 'info', message: 'Demo recruitment data has been reset to initial state.' });
+              }}
+            >
+              <RotateCcw size={12} /> Reset Data
+            </button>
+          </div>
+        )}
         <header>
           <div>
             <div className="eyebrow">
-              <Sparkles size={11}/> {user.role.toUpperCase()} WORKSPACE
+              <Sparkles size={11} /> {displayRole} WORKSPACE
             </div>
 
             <h1>
-              {view==='dashboard'
-                ?`Welcome, ${user.first_name||user.username}`
-                :view==='jobs'?(user.role==='recruiter'?'Active Jobs & Openings':'Explore Opportunities')
-                :view==='applications'?(user.role==='recruiter'?'Candidate Applications & AI Screening':'My Job Applications')
-                :view==='pipeline'?'Hiring Pipeline'
-                :view==='interviews'?(user.role==='recruiter'?'Interview Schedules':'My Interviews')
-                :view[0].toUpperCase()+view.slice(1)}
+              {view === 'dashboard'
+                ? `Welcome, ${displayName}`
+                : view === 'jobs' ? (isRecruiter ? 'Active Jobs & Openings' : 'Explore Opportunities')
+                : view === 'applications' ? (isRecruiter ? 'Candidate Applications & AI Screening' : 'My Job Applications')
+                : view === 'pipeline' ? 'Hiring Pipeline'
+                : view === 'interviews' ? (isRecruiter ? 'Interview Schedules' : 'My Interviews')
+                : view === 'analytics' ? 'Analytics & Funnel'
+                : view === 'create' ? 'Post New Job'
+                : view[0].toUpperCase() + view.slice(1)}
             </h1>
           </div>
 
           <div className="headerActions">
-            <div style={{position:'relative'}}>
-              <button 
+            <div style={{ position: 'relative' }}>
+              <button
                 type="button"
-                className="icon" 
-                title="Notifications" 
-                onClick={()=>setShowNotifications(!showNotifications)}
-                style={{position:'relative'}}
+                className="icon"
+                title="Notifications"
+                onClick={() => setShowNotifications(!showNotifications)}
+                style={{ position: 'relative' }}
               >
-                <Bell size={18}/>
-                {notifications.filter(n=>!n.is_read).length > 0 && (
+                <Bell size={18} />
+                {notifications.filter(n => !n.is_read).length > 0 && (
                   <span style={{
-                    position:'absolute',
-                    top:'-4px',
-                    right:'-4px',
-                    background:'#ef4444',
-                    color:'#fff',
-                    borderRadius:'999px',
-                    fontSize:'10px',
-                    fontWeight:'700',
-                    minWidth:'17px',
-                    height:'17px',
-                    display:'flex',
-                    alignItems:'center',
-                    justifyContent:'center',
-                    padding:'0 3px',
-                    border:'2px solid #fff'
+                    position: 'absolute',
+                    top: '-4px',
+                    right: '-4px',
+                    background: '#ef4444',
+                    color: '#fff',
+                    borderRadius: '999px',
+                    fontSize: '10px',
+                    fontWeight: '700',
+                    minWidth: '17px',
+                    height: '17px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0 3px',
+                    border: '2px solid #fff'
                   }}>
-                    {notifications.filter(n=>!n.is_read).length}
+                    {notifications.filter(n => !n.is_read).length}
                   </span>
                 )}
               </button>
               {showNotifications && (
                 <NotificationDrawer
+                  user={user}
                   notifications={notifications}
                   apps={apps}
-                  onClose={()=>setShowNotifications(false)}
+                  onClose={() => setShowNotifications(false)}
                   onMarkRead={markNotificationRead}
                   onMarkAllRead={markAllNotificationsRead}
-                  onOpenAssessment={(app)=>setActiveAssessmentApp(app)}
+                  onOpenAssessment={(app) => setActiveAssessmentApp(app)}
                 />
               )}
             </div>
@@ -376,19 +510,19 @@ export default function App() {
             <button
               type="button"
               className="ghost"
-              style={{display:'inline-flex',alignItems:'center',gap:'6px',fontSize:'13px',padding:'7px 11px',borderRadius:'8px',border:'1px solid #e2e8f0'}}
-              onClick={()=>setHowAssessmentWorksModal(true)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', padding: '7px 11px', borderRadius: '8px', border: '1px solid #e2e8f0' }}
+              onClick={() => setHowAssessmentWorksModal(true)}
               title="Learn how online aptitude testing and shortlisting works"
             >
-              <HelpCircle size={15} style={{color:'#6366f1'}}/> Aptitude Guide
+              <HelpCircle size={15} style={{ color: '#6366f1' }} /> Aptitude Guide
             </button>
 
-            {user.role==='recruiter'&&(
+            {isRecruiter && (
               <button
                 className="primary"
-                onClick={()=>setView('create')}
+                onClick={() => setView('create')}
               >
-                <Plus size={18}/>
+                <Plus size={18} />
                 Post New Job
               </button>
             )}
@@ -463,26 +597,26 @@ export default function App() {
           )
         )}
 
-        {view==='analytics'&&(
+        {view === 'analytics' && isRecruiter && (
           <AnalyticsDashboard onNavigate={setView} />
         )}
 
-        {view==='interviews'&&(
+        {view === 'interviews' && (
           <Interviews
             user={user}
             apps={apps}
             jobs={jobs}
             reloadApps={load}
             initialScheduleApp={scheduleForApp}
-            onClearInitialScheduleApp={()=>setScheduleForApp(null)}
+            onClearInitialScheduleApp={() => setScheduleForApp(null)}
             onOpenAIScreen={runAIScreen}
-            onOpenRecruiterAssessment={(app)=>setRecruiterAssessmentModal(app)}
+            onOpenRecruiterAssessment={(app) => setRecruiterAssessmentModal(app)}
           />
         )}
 
-        {view==='create'&&(
+        {view === 'create' && isRecruiter && (
           <CreateJob
-            onDone={()=>{
+            onDone={() => {
               setView('jobs');
               load();
             }}

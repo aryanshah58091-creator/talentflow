@@ -2,8 +2,9 @@ import React, { useEffect, useState, useRef } from 'react';
 import { LayoutDashboard, BriefcaseBusiness, Users, KanbanSquare, CalendarDays, Bell, LogOut, Plus, Search, ArrowUpRight, CheckCircle2, Building2, X, Clock, MapPin, DollarSign, Send, Sparkles, ChevronRight, Filter, Compass, FileText, Award, Brain, AlertTriangle, ShieldCheck, Check, RotateCcw, HelpCircle, Video, Calendar, Star, MessageSquare, ExternalLink, CalendarPlus, Copy, CheckCheck, BarChart3, TrendingUp, UploadCloud, Download } from 'lucide-react';
 import { api, uploadResumeFile } from '../../api';
 
-export default function NotificationDrawer({ notifications, apps, onClose, onMarkRead, onMarkAllRead, onOpenAssessment }) {
+export default function NotificationDrawer({ user, notifications = [], apps = [], onClose, onMarkRead, onMarkAllRead, onOpenAssessment }) {
   const unreadCount = notifications.filter(n => !n.is_read).length;
+  const isCandidate = user?.role === 'candidate';
 
   return (
     <>
@@ -43,8 +44,16 @@ export default function NotificationDrawer({ notifications, apps, onClose, onMar
           </div>
         ) : (
           notifications.map(n => {
-            const isAptitude = n.title.toLowerCase().includes('aptitude') || n.title.toLowerCase().includes('shortlist');
-            const matchedApp = apps.find(a => a.status === 'shortlisted' || (n.message && a.job_title && n.message.includes(a.job_title)));
+            const titleText = (n.title || '').toLowerCase();
+            const isAptitude = titleText.includes('aptitude') || titleText.includes('shortlist');
+            const matchedApp = isCandidate
+              ? (apps.find(a => a.status === 'shortlisted' && n.message && a.job_title && n.message.includes(a.job_title))
+                || apps.find(a => a.status === 'shortlisted'))
+              : null;
+            const createdDate = n.created_at ? new Date(n.created_at) : null;
+            const timeLabel = createdDate && !isNaN(createdDate.getTime())
+              ? createdDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+              : '';
 
             return (
               <div key={n.id} className={`notificationItem ${!n.is_read ? 'unread' : ''}`}>
@@ -68,7 +77,7 @@ export default function NotificationDrawer({ notifications, apps, onClose, onMar
                       {n.title}
                     </b>
                     <span style={{fontSize:'10.5px',color:'#94a3b8',whiteSpace:'nowrap',marginLeft:'6px'}}>
-                      {new Date(n.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
+                      {timeLabel}
                     </span>
                   </div>
 

@@ -1,28 +1,35 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { LayoutDashboard, BriefcaseBusiness, Users, KanbanSquare, CalendarDays, Bell, LogOut, Plus, Search, ArrowUpRight, CheckCircle2, Building2, X, Clock, MapPin, DollarSign, Send, Sparkles, ChevronRight, Filter, Compass, FileText, Award, Brain, AlertTriangle, ShieldCheck, Check, RotateCcw, HelpCircle, Video, Calendar, Star, MessageSquare, ExternalLink, CalendarPlus, Copy, CheckCheck, BarChart3, TrendingUp, UploadCloud, Download } from 'lucide-react';
-import { api, uploadResumeFile } from '../../api';
+import React, { useEffect, useState, useMemo } from 'react';
+import { X, CalendarPlus } from 'lucide-react';
+import { api, unwrapList } from '../../api';
+
+const toLocalDatetimeInput = (date) => {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
 
 export default function ScheduleInterviewModal({ apps, initialAppId, onClose, onScheduled }) {
-  const [modalApps, setModalApps] = useState(apps && apps.length > 0 ? apps : []);
+  const [modalApps, setModalApps] = useState(Array.isArray(apps) && apps.length > 0 ? apps : []);
   const [loadingApps, setLoadingApps] = useState(false);
+  const [errMsg, setErrMsg] = useState('');
 
   useEffect(() => {
-    if ((!apps || apps.length === 0) && (!modalApps || modalApps.length === 0)) {
+    if ((!apps || apps.length === 0) && modalApps.length === 0) {
       setLoadingApps(true);
       api('/applications/')
         .then(data => {
-          const list = data.results || data || [];
-          setModalApps(list);
+          setModalApps(unwrapList(data));
         })
-        .catch(err => console.error("Could not load candidates for interview:", err))
+        .catch(err => setErrMsg(err.message || 'Could not load candidates for interview.'))
         .finally(() => setLoadingApps(false));
-    } else if (apps && apps.length > 0) {
+    } else if (Array.isArray(apps) && apps.length > 0) {
       setModalApps(apps);
     }
   }, [apps]);
 
-  const nonRejected = modalApps.filter(a => a.status !== 'rejected');
-  const candidateOptions = nonRejected.length > 0 ? nonRejected : modalApps;
+  const candidateOptions = useMemo(() => {
+    const nonRejected = modalApps.filter(a => a.status !== 'rejected');
+    return nonRejected.length > 0 ? nonRejected : modalApps;
+  }, [modalApps]);
 
   const [selectedAppId, setSelectedAppId] = useState(() => {
     if (initialAppId) return String(initialAppId);
@@ -30,11 +37,14 @@ export default function ScheduleInterviewModal({ apps, initialAppId, onClose, on
   });
 
   useEffect(() => {
-    if ((!selectedAppId || !candidateOptions.some(a => String(a.id) === String(selectedAppId))) && candidateOptions.length > 0) {
-      const initial = initialAppId ? String(initialAppId) : String(candidateOptions[0].id);
-      setSelectedAppId(initial);
+    if (initialAppId && candidateOptions.some(a => String(a.id) === String(initialAppId))) {
+      setSelectedAppId(String(initialAppId));
+      return;
     }
-  }, [candidateOptions, initialAppId, selectedAppId]);
+    if ((!selectedAppId || !candidateOptions.some(a => String(a.id) === String(selectedAppId))) && candidateOptions.length > 0) {
+      setSelectedAppId(String(candidateOptions[0].id));
+    }
+  }, [candidateOptions, initialAppId]);
 
   const [roundPreset, setRoundPreset] = useState('Technical Assessment & Live Coding');
   const [customRound, setCustomRound] = useState('');
@@ -42,7 +52,7 @@ export default function ScheduleInterviewModal({ apps, initialAppId, onClose, on
     const d = new Date();
     d.setDate(d.getDate() + 1);
     d.setHours(14, 0, 0, 0);
-    return d.toISOString().slice(0, 16);
+    return toLocalDatetimeInput(d);
   });
   const [mode, setMode] = useState('Online Video (Google Meet)');
   const [meetingLink, setMeetingLink] = useState('https://meet.google.com/tf-meet-' + Math.random().toString(36).substring(2, 6));
@@ -67,12 +77,19 @@ export default function ScheduleInterviewModal({ apps, initialAppId, onClose, on
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setErrMsg('');
     if (!selectedAppId) {
-      alert('Please select a candidate to schedule an interview.');
+      setErrMsg('Please select a candidate to schedule an interview.');
       return;
     }
 
-    const roundName = roundPreset === 'Custom Round' ? (customRound || 'General Interview Round') : roundPreset;
+    const parsedDate = new Date(interviewTime);
+    if (!interviewTime || isNaN(parsedDate.getTime())) {
+      setErrMsg('Please choose a valid interview date and time.');
+      return;
+    }
+
+    const roundName = roundPreset === 'Custom Round' ? (customRound.trim() || 'General Interview Round') : roundPreset;
 
     let cleanLink = (meetingLink || '').trim();
     if (cleanLink && !cleanLink.startsWith('http://') && !cleanLink.startsWith('https://')) {
@@ -90,7 +107,7 @@ export default function ScheduleInterviewModal({ apps, initialAppId, onClose, on
         body: JSON.stringify({
           application: parseInt(selectedAppId, 10),
           round: roundName,
-          interview_time: new Date(interviewTime).toISOString(),
+          interview_time: parsedDate.toISOString(),
           mode: mode,
           meeting_link: cleanLink,
           status: 'scheduled',
@@ -99,7 +116,7 @@ export default function ScheduleInterviewModal({ apps, initialAppId, onClose, on
       });
       onScheduled();
     } catch (err) {
-      alert('Scheduling failed: ' + (err.message || 'Please check input data.'));
+      setErrMsg('Scheduling failed: ' + (err.message || 'Please check input data.'));
     } finally {
       setSubmitting(false);
     }
@@ -133,6 +150,11 @@ export default function ScheduleInterviewModal({ apps, initialAppId, onClose, on
         </div>
 
         <form onSubmit={handleSubmit} style={{padding:'24px 28px',overflowY:'auto',flex:1,minHeight:0}}>
+          {errMsg && (
+            <div className="alert alertError" style={{marginBottom:'14px'}}>
+              <span>{errMsg}</span>
+            </div>
+          )}
           {/* Candidate Selection */}
           <div style={{marginBottom:'16px'}}>
             <label style={{display:'block',fontSize:'12.5px',fontWeight:700,color:'#334155',marginBottom:'6px'}}>

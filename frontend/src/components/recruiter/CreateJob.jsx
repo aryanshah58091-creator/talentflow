@@ -1,58 +1,71 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { LayoutDashboard, BriefcaseBusiness, Users, KanbanSquare, CalendarDays, Bell, LogOut, Plus, Search, ArrowUpRight, CheckCircle2, Building2, X, Clock, MapPin, DollarSign, Send, Sparkles, ChevronRight, Filter, Compass, FileText, Award, Brain, AlertTriangle, ShieldCheck, Check, RotateCcw, HelpCircle, Video, Calendar, Star, MessageSquare, ExternalLink, CalendarPlus, Copy, CheckCheck, BarChart3, TrendingUp, UploadCloud, Download } from 'lucide-react';
-import { api, uploadResumeFile } from '../../api';
+import React, { useEffect, useState } from 'react';
+import { api, unwrapList } from '../../api';
 
-export default function CreateJob({onDone}){
-  const [skills,setSkills]=useState([]);
-  const [selectedSkills,setSelectedSkills]=useState([]);
+export default function CreateJob({ onDone }) {
+  const [skills, setSkills] = useState([]);
+  const [selectedSkills, setSelectedSkills] = useState([]);
+  const [err, setErr] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const [f,setF]=useState({
-    title:'Senior Python Developer',
-    company_name:'',
-    description:'Build reliable backend services and APIs.',
-    requirements:'Django, REST APIs, PostgreSQL, Git',
-    location:'Chennai, India',
-    employment_type:'full_time',
-    workplace:'hybrid',
-    experience_level:'2+ years',
-    status:'published'
+  const [f, setF] = useState({
+    title: 'Senior Python Developer',
+    company_name: '',
+    description: 'Build reliable backend services and APIs.',
+    requirements: 'Django, REST APIs, PostgreSQL, Git',
+    location: 'Chennai, India',
+    employment_type: 'full_time',
+    workplace: 'hybrid',
+    experience_level: '2+ years',
+    status: 'published'
   });
 
-  useEffect(()=>{
+  useEffect(() => {
+    let active = true;
     api('/jobs/skills/')
-      .then(data=>setSkills(data.results||data))
-      .catch(e=>alert(e.message));
-  },[]);
+      .then(data => {
+        if (active) setSkills(unwrapList(data));
+      })
+      .catch(e => {
+        if (active) setErr(e.message || 'Failed to load skills.');
+      });
+    return () => { active = false; };
+  }, []);
 
-  const toggleSkill=(id)=>{
-    setSelectedSkills(prev=>
+  const toggleSkill = (id) => {
+    setSelectedSkills(prev =>
       prev.includes(id)
-        ?prev.filter(skillId=>skillId!==id)
-        :[...prev,id]
+        ? prev.filter(skillId => skillId !== id)
+        : [...prev, id]
     );
   };
 
-  const submit=async e=>{
+  const submit = async (e) => {
     e.preventDefault();
+    setErr('');
+    setSubmitting(true);
 
-    try{
-      await api('/jobs/',{
-        method:'POST',
-        body:JSON.stringify({
+    try {
+      await api('/jobs/', {
+        method: 'POST',
+        body: JSON.stringify({
           ...f,
-          skill_ids:selectedSkills
+          skill_ids: selectedSkills
         })
       });
 
       onDone();
-    }catch(e){
-      alert(e.message);
+    } catch (e) {
+      setErr(e.message || 'Failed to publish job.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
     <div className="card formCard">
       <h3>Create a new role</h3>
+
+      {err && <div className="alert alertError" style={{ marginBottom: '14px' }}><span>{err}</span></div>}
 
       <form onSubmit={submit}>
         <div className="formRow">
@@ -135,8 +148,8 @@ export default function CreateJob({onDone}){
         </div>
 
         <div>
-          <button className="primary">
-            Publish job
+          <button type="submit" className="primary" disabled={submitting}>
+            {submitting ? 'Publishing...' : 'Publish job'}
           </button>
         </div>
       </form>

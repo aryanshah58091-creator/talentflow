@@ -4,15 +4,17 @@ import { api, uploadResumeFile } from '../api';
 import Stat from '../components/common/Stat';
 import Empty from '../components/common/Empty';
 
-export default function Dashboard({user,jobs,apps,onTakeAssessment}){
-  const isRecruiter = user.role==='recruiter';
-  const pendingShortlistedApp = !isRecruiter && apps.find(a => a.status === 'shortlisted' && (!a.assessment_info || a.assessment_info.status !== 'completed'));
+export default function Dashboard({ user, jobs = [], apps = [], onTakeAssessment }) {
+  const isRecruiter = user?.role === 'recruiter' || user?.role === 'admin' || !!user?.is_staff;
+  const safeJobs = Array.isArray(jobs) ? jobs : [];
+  const safeApps = Array.isArray(apps) ? apps : [];
+  const pendingShortlistedApp = !isRecruiter && safeApps.find(a => a.status === 'shortlisted' && (!a.assessment_info || a.assessment_info.status !== 'completed'));
 
-  const counts={
-    jobs:jobs.length,
-    apps:apps.length,
-    interviews:apps.filter(a=>a.status==='interview').length,
-    hiresOrOffers:apps.filter(a=>a.status==='offer'||a.status==='hired').length
+  const counts = {
+    jobs: safeJobs.length,
+    apps: safeApps.length,
+    interviews: safeApps.filter(a => a.status === 'interview').length,
+    hiresOrOffers: safeApps.filter(a => a.status === 'offer' || a.status === 'hired').length
   };
 
   return (
@@ -166,7 +168,7 @@ export default function Dashboard({user,jobs,apps,onTakeAssessment}){
           {apps.slice(0,5).map(a=>(
             <div className="row" key={a.id}>
               <div className="avatar small" style={!isRecruiter ? {background:'#f1f5f9',color:'#475569'} : {}}>
-                {isRecruiter ? (a.candidate_name||'C')[0] : <BriefcaseBusiness size={15}/>}
+                {isRecruiter ? (a.candidate_name?.trim() || 'C')[0].toUpperCase() : <BriefcaseBusiness size={15}/>}
               </div>
 
               <div style={{flex:1,minWidth:0}}>

@@ -16,6 +16,25 @@ export default function AssessmentPortal({ application, user, onClose }) {
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmSubmit, setConfirmSubmit] = useState(false);
 
+  const answersRef = useRef(answers);
+  const violationsRef = useRef(violations);
+  const submittingRef = useRef(false);
+  const violationTimerRef = useRef(null);
+
+  useEffect(() => {
+    answersRef.current = answers;
+  }, [answers]);
+
+  useEffect(() => {
+    violationsRef.current = violations;
+  }, [violations]);
+
+  useEffect(() => {
+    return () => {
+      if (violationTimerRef.current) clearTimeout(violationTimerRef.current);
+    };
+  }, []);
+
   useEffect(() => {
     fetchAssessmentInfo();
   }, [application.id]);
@@ -40,7 +59,14 @@ export default function AssessmentPortal({ application, user, onClose }) {
   const handleStartTest = async () => {
     try {
       setStage('loading');
+      submittingRef.current = false;
       const res = await api(`/applications/${application.id}/assessment/start/`, { method: 'POST' });
+      const loadedQuestions = Array.isArray(res?.questions) ? res.questions : [];
+      if (loadedQuestions.length === 0) {
+        setErrorMsg('No assessment questions are configured for this role yet.');
+        setStage('error');
+        return;
+      }
       setTestSession(res);
       setTimeLeft((res.duration_minutes || 15) * 60);
       setAnswers({});
@@ -62,7 +88,8 @@ export default function AssessmentPortal({ application, user, onClose }) {
         setViolations(v => {
           const next = v + 1;
           setViolationToast(`Integrity Warning #${next}: Leaving the assessment window is recorded by proctoring.`);
-          setTimeout(() => setViolationToast(null), 4000);
+          if (violationTimerRef.current) clearTimeout(violationTimerRef.current);
+          violationTimerRef.current = setTimeout(() => setViolationToast(null), 4000);
           return next;
         });
       }
@@ -71,41 +98,43 @@ export default function AssessmentPortal({ application, user, onClose }) {
     return () => document.removeEventListener('visibilitychange', handleVisChange);
   }, [stage]);
 
-  // Countdown timer
-  useEffect(() => {
-    if (stage !== 'testing') return;
-    if (timeLeft <= 0) return;
-    const interval = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          handleSubmitTest(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [stage, timeLeft]);
-
-  const handleSubmitTest = async (auto = false) => {
+  const handleSubmitTest = async () => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setConfirmSubmit(false);
     setStage('submitting');
     try {
       const res = await api(`/applications/${application.id}/assessment/submit/`, {
         method: 'POST',
         body: JSON.stringify({
-          answers,
-          violations_count: violations
+          answers: answersRef.current,
+          violations_count: violationsRef.current
         })
       });
       setResult(res);
       setStage('result');
     } catch (e) {
+      submittingRef.current = false;
       setErrorMsg(e.message || 'Failed to submit test.');
       setStage('error');
     }
   };
+
+  // Countdown timer: single stable interval during active test
+  useEffect(() => {
+    if (stage !== 'testing') return;
+    const interval = setInterval(() => {
+      setTimeLeft(prev => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [stage]);
+
+  // Auto-submit when countdown hits zero
+  useEffect(() => {
+    if (stage === 'testing' && timeLeft === 0 && !submittingRef.current) {
+      handleSubmitTest();
+    }
+  }, [stage, timeLeft]);
 
   const formatTimer = (seconds) => {
     const mins = Math.floor(seconds / 60);

@@ -1,6 +1,8 @@
 from django.db import transaction, IntegrityError, models
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, permissions, status
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import serializers
@@ -132,6 +134,8 @@ class InterviewListCreateView(generics.ListCreateAPIView):
 
     @transaction.atomic
     def perform_create(self, serializer):
+        if getattr(self.request.user, 'role', '') not in ['recruiter', 'admin'] and not getattr(self.request.user, 'is_staff', False):
+            raise PermissionDenied('Only recruiters can schedule interviews.')
         interview = serializer.save()
         app = interview.application
         if app.status in ['applied', 'screening', 'shortlisted']:
@@ -211,6 +215,8 @@ class InterviewFeedbackCreateView(generics.CreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def perform_create(self, serializer):
+        if getattr(self.request.user, 'role', '') not in ['recruiter', 'admin'] and not getattr(self.request.user, 'is_staff', False):
+            raise PermissionDenied('Only recruiters can record interview scorecards.')
         interview_id = self.kwargs.get('pk')
         try:
             interview = Interview.objects.get(pk=interview_id)
@@ -247,18 +253,34 @@ class NotificationListView(generics.ListAPIView):
     serializer_class=NotificationSerializer
     def get_queryset(self): return Notification.objects.filter(user=self.request.user).order_by('-created_at')
 class NotificationReadView(APIView):
-    def post(self,request,pk):
-        n=Notification.objects.get(pk=pk,user=request.user); n.is_read=True; n.save(update_fields=['is_read']); return Response({'status':'read'})
+    def post(self, request, pk):
+        n = get_object_or_404(Notification, pk=pk, user=request.user)
+        n.is_read = True
+        n.save(update_fields=['is_read'])
+        return Response({'status': 'read'})
+
+
 class NotificationReadAllView(APIView):
-    def post(self,request):
+    def post(self, request):
         Notification.objects.filter(user=request.user, is_read=False).update(is_read=True)
-        return Response({'status':'all_read'})
+        return Response({'status': 'all_read'})
+
 
 class SavedJobView(APIView):
-    def get(self,request): return Response([{'id':x.job_id,'title':x.job.title} for x in SavedJob.objects.filter(candidate=request.user).select_related('job')])
-    def post(self,request):
-        job_id=request.data.get('job_id'); obj,_=SavedJob.objects.get_or_create(candidate=request.user,job_id=job_id); return Response({'saved':True,'id':obj.job_id})
-    def delete(self,request): SavedJob.objects.filter(candidate=request.user,job_id=request.data.get('job_id')).delete(); return Response(status=204)
+    def get(self, request):
+        return Response([{'id': x.job_id, 'title': x.job.title} for x in SavedJob.objects.filter(candidate=request.user).select_related('job')])
+
+    def post(self, request):
+        job_id = request.data.get('job_id')
+        if not job_id:
+            return Response({'detail': 'job_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        job = get_object_or_404(Job, pk=job_id)
+        obj, _ = SavedJob.objects.get_or_create(candidate=request.user, job=job)
+        return Response({'saved': True, 'id': obj.job_id})
+
+    def delete(self, request):
+        SavedJob.objects.filter(candidate=request.user, job_id=request.data.get('job_id')).delete()
+        return Response(status=204)
 
 from .ai_agent import evaluate_application_with_ai
 
@@ -314,7 +336,11 @@ class AutoShortlistView(APIView):
             )
         
         job_id = request.data.get('job_id')
-        threshold = int(request.data.get('threshold', 75))
+        try:
+            threshold = int(request.data.get('threshold', 75))
+        except (TypeError, ValueError):
+            return Response({'detail': 'Threshold must be an integer between 0 and 100.'}, status=status.HTTP_400_BAD_REQUEST)
+        threshold = max(0, min(100, threshold))
         
         qs = Application.objects.select_related('job', 'candidate').filter(status__in=['applied', 'screening'])
         if job_id:
@@ -519,8 +545,13 @@ class SubmitAssessmentView(APIView):
                 'attempt': AssessmentAttemptSerializer(attempt).data
             })
 
-        candidate_answers = request.data.get('answers', {})
-        violations_count = int(request.data.get('violations_count', 0))
+        candidate_answers = request.data.get('answers') or {}
+        if not isinstance(candidate_answers, dict):
+            return Response({'detail': 'Answers must be a JSON object mapping question IDs to options.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            violations_count = max(0, int(request.data.get('violations_count', 0) or 0))
+        except (TypeError, ValueError):
+            violations_count = 0
 
         questions = assessment.questions.all().order_by('order', 'id')
         total_questions = questions.count()
