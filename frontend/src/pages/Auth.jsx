@@ -122,8 +122,6 @@ export default function Auth({ onLogin, initialError = '' }) {
       localStorage.setItem('tf_user', JSON.stringify(u));
       onLogin(u);
     } catch (e) {
-      // If logging in as demo recruiter or demo candidate and network/cloud policy blocks it,
-      // seamlessly enter interactive demo mode without failing
       if (isDemoAccount) {
         console.warn('Network issue encountered during demo login. Activating interactive demo mode fallback.');
         launchInstantDemo(form.username.includes('candidate') ? 'candidate' : 'recruiter');
@@ -191,26 +189,26 @@ export default function Auth({ onLogin, initialError = '' }) {
         </div>
 
         {err && (
-          <div className="alert alertError" style={{flexDirection:'column',alignItems:'flex-start',gap:'10px'}}>
+          <div className="alert alertError" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '10px' }}>
             <span>{err}</span>
             <button
               type="button"
               style={{
-                background:'#4f46e5',
-                color:'#ffffff',
-                border:0,
-                padding:'6px 12px',
-                borderRadius:'6px',
-                fontSize:'12px',
-                fontWeight:600,
-                cursor:'pointer',
-                display:'inline-flex',
-                alignItems:'center',
-                gap:'6px'
+                background: '#4f46e5',
+                color: '#ffffff',
+                border: 0,
+                padding: '6px 12px',
+                borderRadius: '6px',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px'
               }}
               onClick={() => launchInstantDemo('recruiter')}
             >
-              <Sparkles size={13}/> Enter Interactive Showcase Mode
+              <Sparkles size={13} /> Enter Interactive Showcase Mode
             </button>
           </div>
         )}
@@ -222,18 +220,14 @@ export default function Auth({ onLogin, initialError = '' }) {
                 <input
                   placeholder="First name"
                   value={form.first_name}
-                  onChange={e =>
-                    setForm({ ...form, first_name: e.target.value })
-                  }
+                  onChange={e => setForm({ ...form, first_name: e.target.value })}
                   required
                 />
 
                 <input
                   placeholder="Last name"
                   value={form.last_name}
-                  onChange={e =>
-                    setForm({ ...form, last_name: e.target.value })
-                  }
+                  onChange={e => setForm({ ...form, last_name: e.target.value })}
                   required
                 />
               </div>
@@ -243,9 +237,7 @@ export default function Auth({ onLogin, initialError = '' }) {
                 <select
                   id="auth-role"
                   value={form.role}
-                  onChange={e =>
-                    setForm({ ...form, role: e.target.value })
-                  }
+                  onChange={e => setForm({ ...form, role: e.target.value })}
                 >
                   <option value="candidate">Candidate (Job Seeker)</option>
                   <option value="recruiter">Recruiter (Hiring Manager)</option>
@@ -257,9 +249,7 @@ export default function Auth({ onLogin, initialError = '' }) {
           <input
             placeholder="Username"
             value={form.username}
-            onChange={e =>
-              setForm({ ...form, username: e.target.value })
-            }
+            onChange={e => setForm({ ...form, username: e.target.value })}
             required
           />
 
@@ -268,9 +258,7 @@ export default function Auth({ onLogin, initialError = '' }) {
               type="email"
               placeholder="Email address"
               value={form.email}
-              onChange={e =>
-                setForm({ ...form, email: e.target.value })
-              }
+              onChange={e => setForm({ ...form, email: e.target.value })}
               required
             />
           )}
@@ -280,9 +268,7 @@ export default function Auth({ onLogin, initialError = '' }) {
             placeholder={mode === 'register' ? 'Password (min 8 characters)' : 'Password'}
             minLength={mode === 'register' ? 8 : undefined}
             value={form.password}
-            onChange={e =>
-              setForm({ ...form, password: e.target.value })
-            }
+            onChange={e => setForm({ ...form, password: e.target.value })}
             required
           />
 
@@ -292,29 +278,35 @@ export default function Auth({ onLogin, initialError = '' }) {
           </button>
         </form>
 
-        <div className="demoBox" style={{marginTop:'22px'}}>
-          <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:'10px'}}>
-            <span style={{fontWeight:600,color:'#334155',fontSize:'12.5px'}}>⚡ Quick Demo Access</span>
-            <span style={{fontSize:'11.5px',color:'#64748b'}}>Instant Interactive Access</span>
+        <div className="demoBox" style={{ marginTop: '22px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+            <span style={{ fontWeight: 600, color: '#334155', fontSize: '12.5px' }}>⚡ Quick Demo Access</span>
+            <span style={{ fontSize: '11.5px', color: '#64748b' }}>Instant Interactive Access</span>
           </div>
-          <div className="demoActions" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
+          <div className="demoActions" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             <button
               type="button"
               className="demoBtn"
-              style={{display:'flex',flexDirection:'column',alignItems:'center',gap:'4px',padding:'12px 10px'}}
-              onClick={() => launchInstantDemo('recruiter')}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', padding: '12px 10px' }}
+              onClick={() => {
+                setDemoCredentials('recruiter');
+                launchInstantDemo('recruiter');
+              }}
             >
-              <b style={{fontSize:'13px',color:'#0f172a'}}>Demo Recruiter</b>
-              <small style={{fontSize:'11px',color:'#64748b'}}>Hiring pipeline & AI</small>
+              <b style={{ fontSize: '13px', color: '#0f172a' }}>Demo Recruiter</b>
+              <small style={{ fontSize: '11px', color: '#64748b' }}>Hiring pipeline & AI</small>
             </button>
             <button
               type="button"
               className="demoBtn"
-              style={{display:'flex',flexDirection:'column',alignItems:'center',gap:'4px',padding:'12px 10px'}}
-              onClick={() => launchInstantDemo('candidate')}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', padding: '12px 10px' }}
+              onClick={() => {
+                setDemoCredentials('candidate');
+                launchInstantDemo('candidate');
+              }}
             >
-              <b style={{fontSize:'13px',color:'#0f172a'}}>Demo Candidate</b>
-              <small style={{fontSize:'11px',color:'#64748b'}}>Jobs & Assessments</small>
+              <b style={{ fontSize: '13px', color: '#0f172a' }}>Demo Candidate</b>
+              <small style={{ fontSize: '11px', color: '#64748b' }}>Jobs & Assessments</small>
             </button>
           </div>
         </div>
